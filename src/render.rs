@@ -41,6 +41,19 @@ impl Frame {
         }
     }
 
+    /// Fills a rectangle with one palette index, clipped to the frame.
+    pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: u8) {
+        for fy in y.max(0)..(y + h).min(self.h as i32) {
+            for fx in x.max(0)..(x + w).min(self.w as i32) {
+                self.px[fy as usize * self.w + fx as usize] = c;
+            }
+        }
+    }
+
+    pub fn get(&self, x: i32, y: i32) -> Option<u8> {
+        (x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h).then(|| self.at(x as usize, y as usize))
+    }
+
     fn at(&self, x: usize, y: usize) -> u8 {
         self.px[y * self.w + x]
     }
@@ -97,19 +110,14 @@ fn push_colors(out: &mut String, mode: Mode, fg: u8, bg: u8) {
     }
 }
 
-/// `--ascii` mode: one character per cell from the dominant color.
+/// `--ascii` mode: one character per cell from the brighter pixel, so
+/// shapes stay readable without color.
 fn ascii_cell(top: u8, bot: u8) -> char {
-    let c = if top != 0 && top != 1 { top } else { bot };
-    match c {
-        0 | 1 => ' ',
-        2 | 3 => 'w',
-        4 | 5 => 'm',
-        6..=8 => 'r',
-        9 | 10 => '=',
-        11 => '*',
-        12 => 'o',
-        13 => '#',
-        14 => '|',
-        _ => '.',
-    }
+    const RAMP: &[u8; 16] = b" .:-=+*#%@o~^\"&$";
+    let lum = |c: u8| {
+        let (r, g, b) = PALETTE[c as usize];
+        r as u32 * 3 + g as u32 * 6 + b as u32
+    };
+    let c = if lum(top) >= lum(bot) { top } else { bot };
+    RAMP[c as usize] as char
 }

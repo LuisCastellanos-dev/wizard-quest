@@ -2,19 +2,19 @@ GIMP Palette
 Name: Wizard Quest
 Columns: 8
 #
-  0   0   0	0 Black
- 20  27  56	1 Night blue
- 41  62 155	2 Deep blue
- 84 117 237	3 Bright blue
- 64  36  95	4 Dark purple
-135  88 183	5 Light purple
-133  11  25	6 Dark red
-218  24  37	7 Vivid red
-240 180 140	8 Skin
- 33 100  58	9 Dark green
- 67 203  99	A Bright green
-244 196  69	B Gold
-101 218 233	C Cyan
-120  81  55	D Brown
-185 194 211	E Silver gray
-245 244 236	F Ivory white
+ 16  24  39	0 Night
+ 35  56  83	1 Navy
+ 59  96 125	2 Slate blue
+112 169 182	3 Teal
+ 35  70  56	4 Dark green
+ 84 128  75	5 Green
+101  71  53	6 Brown
+182 139  86	7 Tan
+228 177 132	8 Skin
+197 200 196	9 Light gray
+247 230 171	A Cream
+180  72  69	B Red
+229 132  67	C Orange
+118  97 141	D Purple
+ 83  87 102	E Dark gray
+234 243 231	F White

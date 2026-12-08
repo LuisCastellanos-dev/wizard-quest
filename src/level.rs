@@ -1,48 +1,122 @@
-//! Domain maps. Each character is an 8×4 px cell: `#` ground, `=`
-//! platform, `W` Wizard start, `S` spectre, `C` cauldron, `E` exit.
-//! Objects rest on the bottom edge of their cell. Every surface is
-//! one-way: you land on top and pass through from below.
+//! The five domains. Each map character is an 8×4 px cell: `#` floor,
+//! `=` floating platform. Row 10 is the floor line (y = 40 px). Enemies and
+//! cauldrons are placed in pixels; every domain shares the start position
+//! and the door.
+
+use crate::game::Kind;
 
 pub const CELL_W: i32 = 8;
 pub const CELL_H: i32 = 4;
-pub const ROWS: usize = 11; // 44 px: the height of the view
+pub const ROWS: usize = 11; // 44 px: the height of the screen; row 10 is the floor
 
-pub const DOMAIN_1: [&str; ROWS] = [
-    "                                        ",
-    "                                        ",
-    "                                        ",
-    "                                        ",
-    "                                        ",
-    "                                        ",
-    "             C                          ",
-    "            ====        ====            ",
-    "                                        ",
-    " W           S        C    S      S   E ",
-    "########  ########  ####################",
-];
-
-pub struct Level {
-    rows: &'static [&'static str; ROWS],
+pub struct Domain {
+    pub name: &'static str,
+    pub map: [&'static str; ROWS],
+    /// Enemy kind and top-left corner in pixels; feet rest on a surface.
+    pub enemies: &'static [(Kind, i32, i32)],
+    /// Top-left corner of each 5×5 cauldron, in pixels.
+    pub cauldrons: [(i32, i32); 2],
 }
 
-impl Level {
-    pub const fn new(rows: &'static [&'static str; ROWS]) -> Self {
-        Level { rows }
-    }
+pub const DOMAINS: [Domain; 5] = [
+    Domain {
+        name: "Laguna del Carpintero",
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "  ==  ==  ",
+            "          ",
+            "          ",
+            "### ### ##",
+        ],
+        enemies: &[(Kind::Goblin, 50, 32)],
+        cauldrons: [(17, 22), (49, 22)],
+    },
+    Domain {
+        name: "Playa Miramar",
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "  ==      ",
+            "      ==  ",
+            "          ",
+            "#### #####",
+        ],
+        enemies: &[(Kind::Goblin, 24, 32), (Kind::Orc, 63, 30)],
+        cauldrons: [(19, 22), (52, 26)],
+    },
+    Domain {
+        name: "Forgotten Caverns",
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "     ==   ",
+            "  ==      ",
+            "       == ",
+            "          ",
+            "##########",
+        ],
+        enemies: &[(Kind::Orc, 26, 30), (Kind::Goblin, 60, 32)],
+        cauldrons: [(19, 22), (43, 18)],
+    },
+    Domain {
+        name: "Hanging Pass",
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "  == ==   ",
+            "       == ",
+            "          ",
+            "### ### ##",
+        ],
+        enemies: &[(Kind::Goblin, 39, 32), (Kind::Orc, 67, 30)],
+        cauldrons: [(18, 22), (45, 22)],
+    },
+    Domain {
+        name: "Fortress of Ring Zero",
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "  == ==   ",
+            "          ",
+            "          ",
+            "##########",
+        ],
+        enemies: &[(Kind::Orc, 29, 30), (Kind::Boss, 63, 28)],
+        cauldrons: [(18, 22), (44, 22)],
+    },
+];
 
-    pub fn rows(&self) -> &'static [&'static str; ROWS] {
-        self.rows
-    }
-
-    pub fn width(&self) -> i32 {
-        self.rows[0].len() as i32 * CELL_W
-    }
-
+impl Domain {
     fn cell(&self, col: i32, row: i32) -> u8 {
         if col < 0 || row < 0 || row >= ROWS as i32 {
             return b' ';
         }
-        *self.rows[row as usize].as_bytes().get(col as usize).unwrap_or(&b' ')
+        *self.map[row as usize].as_bytes().get(col as usize).unwrap_or(&b' ')
     }
 
     pub fn is_surface(&self, col: i32, row: i32) -> bool {
@@ -56,19 +130,28 @@ impl Level {
                 .any(|c| self.is_surface(c, feet / CELL_H))
     }
 
-    /// Like `supported`, but every cell under `x0..x1` must be a surface.
-    pub fn solid(&self, x0: i32, x1: i32, feet: i32) -> bool {
-        feet.rem_euclid(CELL_H) == 0
-            && (x0.div_euclid(CELL_W)..=(x1 - 1).div_euclid(CELL_W))
-                .all(|c| self.is_surface(c, feet / CELL_H))
+    /// Does the pixel rectangle touch a surface cell or leave the screen
+    /// sideways or upward? Enemies and fireballs treat that as a wall.
+    pub fn blocks(&self, x: i32, y: i32, w: i32, h: i32) -> bool {
+        if x < 0 || x + w > self.width() || y < 0 {
+            return true;
+        }
+        (y.div_euclid(CELL_H)..=(y + h - 1).div_euclid(CELL_H)).any(|r| {
+            (x.div_euclid(CELL_W)..=(x + w - 1).div_euclid(CELL_W)).any(|c| self.is_surface(c, r))
+        })
     }
 
-    /// Map objects as (symbol, x, bottom y), in pixels.
-    pub fn objects(&self) -> impl Iterator<Item = (u8, i32, i32)> + '_ {
-        self.rows.iter().enumerate().flat_map(|(r, row)| {
-            row.bytes().enumerate().filter(|(_, b)| b"WSCE".contains(b)).map(move |(c, b)| {
-                (b, c as i32 * CELL_W, (r as i32 + 1) * CELL_H)
-            })
+    pub fn width(&self) -> i32 {
+        self.map[0].len() as i32 * CELL_W
+    }
+
+    /// Top-left corner of every surface cell in pixels, for drawing.
+    pub fn surfaces(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.map.iter().enumerate().flat_map(|(r, row)| {
+            row.bytes()
+                .enumerate()
+                .filter(|&(_, b)| b == b'#' || b == b'=')
+                .map(move |(c, _)| (c as i32 * CELL_W, r as i32 * CELL_H))
         })
     }
 }
@@ -76,13 +159,15 @@ impl Level {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const FLOOR_ROW: i32 = 10;
 
     #[test]
-    fn domain_1_is_well_formed() {
-        assert!(DOMAIN_1.iter().all(|r| r.len() == DOMAIN_1[0].len()));
-        let l = Level::new(&DOMAIN_1);
-        let count = |s| l.objects().filter(|o| o.0 == s).count();
-        assert_eq!((count(b'W'), count(b'E')), (1, 1));
-        assert!(DOMAIN_1.iter().flat_map(|r| r.bytes()).all(|b| b" #=WSCE".contains(&b)));
+    fn maps_are_well_formed() {
+        for d in &DOMAINS {
+            assert!(d.map.iter().all(|r| r.len() == 10), "{}", d.name);
+            assert!(d.map.iter().flat_map(|r| r.bytes()).all(|b| b" #=".contains(&b)));
+            assert!(d.map[FLOOR_ROW as usize].bytes().all(|b| b != b'='), "{}", d.name);
+            assert!(d.map[..FLOOR_ROW as usize].iter().all(|r| !r.contains('#')), "{}", d.name);
+        }
     }
 }

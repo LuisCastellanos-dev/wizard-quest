@@ -31,6 +31,27 @@ extern "C" {
     fn isatty(fd: i32) -> i32;
     fn poll(fds: *mut PollFd, n: Nfds, timeout_ms: i32) -> i32;
     fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
+    fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct WinSize {
+    rows: u16,
+    cols: u16,
+    xpixel: u16,
+    ypixel: u16,
+}
+
+#[cfg(target_os = "linux")]
+const TIOCGWINSZ: std::ffi::c_ulong = 0x5413;
+#[cfg(not(target_os = "linux"))]
+const TIOCGWINSZ: std::ffi::c_ulong = 0x4008_7468; // FreeBSD: _IOR('t', 104, struct winsize)
+
+/// Terminal size as (columns, rows), if the terminal reports it.
+pub fn size() -> Option<(u16, u16)> {
+    let mut ws = WinSize::default();
+    (unsafe { ioctl(1, TIOCGWINSZ, &mut ws as *mut WinSize) } == 0).then_some((ws.cols, ws.rows))
 }
 
 const TCSANOW: i32 = 0;
@@ -125,6 +146,7 @@ fn parse(b: &[u8]) -> Vec<Input> {
             b'j' | b'J' => Some(Input::Fire),
             b'p' | b'P' => Some(Input::Pause),
             b'r' | b'R' => Some(Input::Restart),
+            d @ b'1'..=b'5' => Some(Input::Domain((d - b'1') as usize)),
             _ => None,
         };
         out.extend(k);
@@ -143,5 +165,6 @@ mod tests {
         assert_eq!(k, [Input::Left, Input::Right, Input::Jump, Input::Jump, Input::Quit]);
         assert_eq!(parse(&[3]), [Input::Quit]);
         assert_eq!(parse(b"\x1b[B"), []); // down: no action
+        assert_eq!(parse(b"j1p5"), [Input::Fire, Input::Domain(0), Input::Pause, Input::Domain(4)]);
     }
 }

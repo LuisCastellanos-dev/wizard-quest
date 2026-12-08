@@ -1,5 +1,6 @@
-//! The Wizard of Tampico — domain 1 playable in a terminal.
+//! The Wizard of Tampico: five domains played in a text terminal.
 
+mod art;
 mod assets;
 mod game;
 mod level;
@@ -13,97 +14,161 @@ mod term;
 #[path = "../assets/beastie/beastie.rs"]
 mod beastie;
 
-use game::{Input, Status, World, MAX_HP, MAX_MANA, VIEW_H, VIEW_W};
-use level::{Level, DOMAIN_1};
+use art::*;
+use game::{wave, Input, Status, World, ASUB, DOOR, VIEW_H, VIEW_W};
 use render::{Frame, Mode};
-use sprites::{
-    Sprite, BOLT, CAULDRON, DOOR, GROUND, MOON, SPECTRE, WIZARD_ART, WIZARD_GAME, WIZARD_STRIDE,
-};
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-const TICK: Duration = Duration::from_millis(33); // ~30 frames/s
+const TICK: Duration = Duration::from_millis(33); // ~30 ticks/s
 
-#[cfg(feature = "beastie")]
-#[allow(dead_code)] // domain 5
-fn companion() -> &'static Sprite<12, 16> {
-    &beastie::BEASTIE_GAME
-}
-
-#[cfg(not(feature = "beastie"))]
-#[allow(dead_code)] // domain 5
-fn companion() -> &'static Sprite<12, 16> {
-    &sprites::COMPANION_GAME
-}
-
+/// Draw order: background, stars, domain extras, platforms, cauldrons and
+/// door, enemies, fireballs, Wizard, companion.
 fn scene(w: &World) -> Frame {
-    let cam = w.camera();
-    let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 1);
-    f.blit(&MOON, 66 - cam / 8, 4, false); // slow parallax
-    for (row, line) in w.level.rows().iter().enumerate() {
-        for (col, _) in line.bytes().enumerate().filter(|&(_, b)| b == b'#' || b == b'=') {
-            f.blit(&GROUND, col as i32 * 8 - cam, row as i32 * 4, false);
+    let dom = w.domain();
+    let t = w.t;
+    let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
+    f.blit(&BACKGROUNDS[w.d], 0, 0, false);
+
+    // Stars only on bare night sky (index 0). None in the cave; frozen gray
+    // over Ring Zero until the daemon is free.
+    if w.d != 2 {
+        for s in &w.sky {
+            if f.get(s.x, s.y) == Some(0) {
+                let phase = t.wrapping_add(s.phase) % s.period;
+                let c = if w.d == 4 && w.status != Status::Won {
+                    14
+                } else if phase < 2 {
+                    15
+                } else if phase < 6 {
+                    9
+                } else {
+                    14
+                };
+                f.rect(s.x, s.y, 1, 1, c);
+            }
         }
     }
-    f.blit(&DOOR, w.exit.0 - cam, w.exit.1, false);
-    for &(x, y) in &w.cauldrons {
-        f.blit(&CAULDRON, x - cam, y, false);
+
+    match w.d {
+        0 => {
+            for i in 0..8 {
+                f.rect(((t / 3 + i * 11) % 80) as i32, 27 + (i % 5) as i32 * 3, 3, 1, 3);
+            }
+            let bat = if t / 4 % 2 == 0 { &BAT_0 } else { &BAT_1 };
+            f.blit(bat, (t % 88) as i32 - 7, 5 + wave(t, 2, 0, 3), false);
+            f.blit(&CROC, 29 + wave(t, 4, 0, 5), 39 + wave(t, 5, 0, 1), false);
+        }
+        1 => {
+            let a = &w.ambient;
+            let gull = if a.flap > 0 && t / 3 % 2 == 0 { &GULL_0 } else { &GULL_1 };
+            f.blit(gull, a.gull_x.div_euclid(ASUB), a.gull_y.div_euclid(ASUB), true);
+            let raccoon = match (a.rac_pause > 0, t / 6 % 2) {
+                (true, _) => &RACCOON_SIT,
+                (false, 0) => &RACCOON_0,
+                _ => &RACCOON_1,
+            };
+            f.blit(raccoon, a.rac_x.div_euclid(ASUB), 32, a.rac_dir > 0);
+            let crab = if a.crab_pause > 0 || t / 4 % 2 == 0 { &CRAB_0 } else { &CRAB_1 };
+            f.blit(crab, a.crab_x.div_euclid(ASUB), 36, false);
+        }
+        2 => {
+            let bat = if t / 4 % 2 == 0 { &BAT_0 } else { &BAT_1 };
+            f.blit(bat, (t % 70) as i32, 10 + wave(t, 2, 0, 3), false);
+        }
+        _ => {}
     }
-    for s in &w.spectres {
-        f.blit(&SPECTRE, s.x - cam, s.y, false);
+
+    // Platforms: wood by the water and on the bridge, stone elsewhere,
+    // with a one-pixel highlight on top.
+    let (body, top) = if w.d == 0 || w.d == 3 { (6, 7) } else { (14, 9) };
+    for (x, y) in dom.surfaces() {
+        f.rect(x, y, 8, 4, body);
+        f.rect(x, y, 8, 1, top);
     }
-    if let Some(b) = &w.bolt {
-        f.blit(&BOLT, b.x - cam, b.y, false);
+
+    for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
+        if !w.taken[i] {
+            f.blit(&CAULDRON, x, y, false);
+        }
+    }
+    f.blit(&DOOR_ART, DOOR.0, DOOR.1, false);
+    for e in w.enemies.iter().filter(|e| e.hp > 0) {
+        let flip = e.dir < 0;
+        match e.kind {
+            game::Kind::Goblin => f.blit(&GOBLIN, e.x(), e.y, flip),
+            game::Kind::Orc => f.blit(&ORC, e.x(), e.y, flip),
+            game::Kind::Boss => f.blit(&BOSS, e.x(), e.y, flip),
+        }
+    }
+    let fire = [&FIREBALL_0, &FIREBALL_1, &FIREBALL_2][(t / 3 % 3) as usize];
+    for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
+        f.blit(fire, b.x, b.y, b.dir < 0);
     }
     if w.player_visible() {
         let (x, y) = w.player.pos();
-        let sprite = [&WIZARD_GAME, &WIZARD_STRIDE][w.player.pose];
-        f.blit(sprite, x - cam, y, w.player.facing_left);
+        let sprite = [&WIZARD_IDLE, &WIZARD_STRIDE][w.player.pose];
+        f.blit(sprite, x, y, w.player.facing_left);
+    }
+    if w.status == Status::Won {
+        companion(&mut f);
     }
     f
+}
+
+#[cfg(not(feature = "beastie"))]
+fn companion(f: &mut Frame) {
+    f.blit(&COMPANION, 63, 22, false);
+}
+
+#[cfg(feature = "beastie")]
+fn companion(f: &mut Frame) {
+    f.blit(&beastie::BEASTIE_GAME, 60, 24, false);
 }
 
 fn hud(w: &World) -> String {
     let state = match w.status {
-        Status::Playing => "\u{2190}\u{2192} move  \u{2191} jump  J cast  P pause  Q quit",
-        Status::Paused => "PAUSED  P resume  Q quit",
-        Status::Won => "DOMAIN CLEARED  R replay  Q quit",
-        Status::GameOver => "GAME OVER  R restart  Q quit",
+        Status::Playing => "\u{2190}\u{2192} \u{2191} J fire  Q quit",
+        Status::Paused => "PAUSED  P resume",
+        Status::Won => "VICTORY  R replay",
+        Status::GameOver => "GAME OVER  R restart",
     };
-    format!(
-        "HP {}/{MAX_HP}  MANA {}/{MAX_MANA}  ARCANE BOLT  DOMAIN 1/5  {state}\x1b[K",
-        w.hp, w.mana
-    )
+    let cauldrons = w.taken.iter().filter(|&&t| t).count();
+    format!("{} | HP {} | Cauldrons {cauldrons}/2 | {state}\x1b[K", w.domain().name, w.lives)
 }
 
-fn title() -> Frame {
-    let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 1);
-    f.blit(&WIZARD_ART, 24, 6, false);
-    f
-}
-
-const USAGE: &str = "usage: wizard-quest [--title] [--colors=24|256|16 | --ascii]\n\
+const USAGE: &str = "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
 needs a terminal of at least 80x23";
 
-/// Color mode: explicit argument, otherwise `COLORTERM` (an environment
-/// variable; the terminal itself is never queried).
-fn color_mode(args: &[String]) -> Result<Mode, String> {
+struct Options {
+    mode: Mode,
+    domain: usize,
+    frame: bool,
+}
+
+/// Color mode comes from an explicit argument, otherwise from `COLORTERM`
+/// (an environment variable; the terminal itself is never queried).
+fn options(args: &[String]) -> Result<Options, String> {
+    let mut o = Options { mode: Mode::Ansi256, domain: 0, frame: false };
     let mut mode = None;
     for a in args {
-        let m = match a.as_str() {
-            "--colors=24" => Mode::TrueColor,
-            "--colors=256" => Mode::Ansi256,
-            "--colors=16" => Mode::Ansi16,
-            "--ascii" => Mode::Ascii,
-            "--title" => continue,
-            other => return Err(format!("unknown argument: {other}")),
-        };
-        mode = Some(m);
+        match a.as_str() {
+            "--colors=24" => mode = Some(Mode::TrueColor),
+            "--colors=256" => mode = Some(Mode::Ansi256),
+            "--colors=16" => mode = Some(Mode::Ansi16),
+            "--ascii" => mode = Some(Mode::Ascii),
+            "--frame" => o.frame = true,
+            _ => match a.strip_prefix("--domain=").and_then(|n| n.parse::<usize>().ok()) {
+                Some(n @ 1..=5) => o.domain = n - 1,
+                _ => return Err(format!("unknown argument: {a}")),
+            },
+        }
     }
-    Ok(mode.unwrap_or_else(|| match std::env::var("COLORTERM").as_deref() {
+    o.mode = mode.unwrap_or_else(|| match std::env::var("COLORTERM").as_deref() {
         Ok("truecolor") | Ok("24bit") => Mode::TrueColor,
         _ => Mode::Ansi256,
-    }))
+    });
+    Ok(o)
 }
 
 fn main() {
@@ -112,20 +177,18 @@ fn main() {
         println!("{USAGE}");
         return;
     }
-    let mode = match color_mode(&args) {
-        Ok(m) => m,
+    let o = match options(&args) {
+        Ok(o) => o,
         Err(e) => {
             eprintln!("{e}\n{USAGE}");
             std::process::exit(2);
         }
     };
-    let world = World::new(Level::new(&DOMAIN_1));
-    let result = if args.iter().any(|a| a == "--title") {
-        print_once(&title(), "", mode)
-    } else if term::is_tty() {
-        play(world, mode)
+    let world = World::new(o.domain);
+    let result = if o.frame || !term::is_tty() {
+        print_once(&world, o.mode) // screenshots, reviews, pipes
     } else {
-        print_once(&scene(&world), &hud(&world), mode) // no terminal: one frame
+        play(world, o.mode)
     };
     if let Err(e) = result {
         eprintln!("wizard-quest: {e}");
@@ -133,13 +196,19 @@ fn main() {
     }
 }
 
-fn print_once(f: &Frame, hud: &str, mode: Mode) -> io::Result<()> {
+fn print_once(w: &World, mode: Mode) -> io::Result<()> {
     let mut out = io::stdout().lock();
-    out.write_all(f.to_ansi(mode).as_bytes())?;
-    writeln!(out, "{}", hud.trim_end_matches("\x1b[K"))
+    out.write_all(scene(w).to_ansi(mode).as_bytes())?;
+    writeln!(out, "{}", hud(w).trim_end_matches("\x1b[K"))
 }
 
 fn play(mut world: World, mode: Mode) -> io::Result<()> {
+    if let Some((cols, rows)) = term::size() {
+        if cols < 80 || rows < 23 {
+            let msg = format!("needs a terminal of at least 80x23 (this one is {cols}x{rows})");
+            return Err(io::Error::new(io::ErrorKind::Other, msg));
+        }
+    }
     let _raw = term::RawMode::enter()?;
     let mut out = io::stdout().lock();
     let mut next = Instant::now();
@@ -154,7 +223,7 @@ fn play(mut world: World, mode: Mode) -> io::Result<()> {
         if now < next {
             continue;
         }
-        // After a long stall (Ctrl-Z, slow link) do not replay missed frames.
+        // After a long stall (Ctrl-Z, slow link) do not replay missed ticks.
         next = if now - next > TICK * 4 { now + TICK } else { next + TICK };
         world.tick();
         let mut buf = String::from("\x1b[H");
@@ -162,5 +231,69 @@ fn play(mut world: World, mode: Mode) -> io::Result<()> {
         buf.push_str(&hud(&world));
         out.write_all(buf.as_bytes())?;
         out.flush()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sprites::Sprite;
+
+    fn valid<const W: usize, const H: usize>(s: &Sprite<W, H>) -> bool {
+        s.pixels.iter().flatten().all(|&c| c < 16 || c == crate::sprites::TRANSPARENT)
+            && s.pixels.iter().flatten().any(|&c| c < 16)
+    }
+
+    #[test]
+    fn art_is_valid() {
+        assert!(valid(&WIZARD_IDLE) && valid(&WIZARD_STRIDE) && valid(&GOBLIN) && valid(&ORC));
+        assert!(valid(&BOSS) && valid(&CAULDRON) && valid(&DOOR_ART) && valid(&COMPANION));
+        assert!(valid(&FIREBALL_0) && valid(&FIREBALL_1) && valid(&FIREBALL_2));
+        assert!(BACKGROUNDS.iter().all(|b| b.pixels.iter().flatten().all(|&c| c < 16)));
+    }
+
+    #[test]
+    fn every_domain_draws_valid_indices() {
+        for d in 0..5 {
+            let mut w = World::new(d);
+            (0..40).for_each(|_| w.tick());
+            let f = scene(&w);
+            for y in 0..VIEW_H {
+                for x in 0..VIEW_W {
+                    assert!(f.get(x, y).unwrap() < 16);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fireball_is_drawn_with_fire_colors() {
+        let mut w = World::new(0);
+        w.press(Input::Fire);
+        w.tick();
+        let b = *w.fireballs.iter().find(|b| b.ttl > 0).expect("a fireball should be flying");
+        let center = scene(&w).get(b.x + 1, b.y + 1).unwrap();
+        assert!([10, 11, 12, 15].contains(&center), "center pixel was {center}");
+    }
+
+    #[test]
+    fn ring_zero_stars_are_frozen_until_victory() {
+        let mut w = World::new(4);
+        let lit = |w: &World| {
+            let f = scene(w);
+            w.sky.iter().filter(|s| f.get(s.x, s.y) == Some(15)).count()
+        };
+        let mut seen = 0;
+        for _ in 0..100 {
+            w.tick();
+            seen += lit(&w);
+        }
+        assert_eq!(seen, 0, "no star twinkles while Ring Zero holds");
+        w.status = Status::Won;
+        for _ in 0..100 {
+            w.t += 1;
+            seen += lit(&w);
+        }
+        assert!(seen > 0, "stars twinkle again after the victory");
     }
 }

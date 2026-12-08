@@ -1,3 +1,4 @@
 /target
 # Third-party assets pending permission (see assets/beastie/README.md)
 /assets/beastie/*.rs
+__pycache__/

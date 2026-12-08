@@ -24,8 +24,8 @@ from pathlib import Path
 
 from PIL import Image
 
-PALETTE = ["000000", "141B38", "293E9B", "5475ED", "40245F", "8758B7", "850B19", "DA1825",
-           "F0B48C", "21643A", "43CB63", "F4C445", "65DAE9", "785137", "B9C2D3", "F5F4EC"]
+PALETTE = ["101827", "233853", "3B607D", "70A9B6", "234638", "54804B", "654735", "B68B56",
+           "E4B184", "C5C8C4", "F7E6AB", "B44845", "E58443", "76618D", "535766", "EAF3E7"]
 LOOKUP = {tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)): "0123456789ABCDEF"[n]
           for n, h in enumerate(PALETTE)}
 
