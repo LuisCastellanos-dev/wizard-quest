@@ -4,41 +4,43 @@
 
 use crate::sprites::{decode, Sprite};
 
+/// The Wizard wears red (index B) so he stands out against the blue water
+/// and night skies of every domain.
 pub static WIZARD_IDLE: Sprite<12, 16> = decode([
-    b".....22.....",
-    b"....222.....",
-    b"....2222....",
-    b"...22222....",
-    b"..2222222...",
-    b".222222222..",
+    b".....BB.....",
+    b"....BBB.....",
+    b"....BBBB....",
+    b"...BBBBB....",
+    b"..BBBBBBB...",
+    b".BBBBBBBBB..",
     b"...8888.....",
     b"...8808.....",
     b"...88889....",
     b"....9999..7.",
-    b"...2222...7.",
-    b"..222228..7.",
-    b"..22222...7.",
-    b".2222222..7.",
+    b"...BBBB...7.",
+    b"..BBBBB8..7.",
+    b"..BBBBB...7.",
+    b".BBBBBBB..7.",
     b"..66.66...7.",
     b".666.666....",
 ]);
 
 /// Walking and jumping pose: WIZARD_IDLE with the legs apart.
 pub static WIZARD_STRIDE: Sprite<12, 16> = decode([
-    b".....22.....",
-    b"....222.....",
-    b"....2222....",
-    b"...22222....",
-    b"..2222222...",
-    b".222222222..",
+    b".....BB.....",
+    b"....BBB.....",
+    b"....BBBB....",
+    b"...BBBBB....",
+    b"..BBBBBBB...",
+    b".BBBBBBBBB..",
     b"...8888.....",
     b"...8808.....",
     b"...88889....",
     b"....9999..7.",
-    b"...2222...7.",
-    b"..222228..7.",
-    b"..22222...7.",
-    b".2222222..7.",
+    b"...BBBB...7.",
+    b"..BBBBB8..7.",
+    b"..BBBBB...7.",
+    b".BBBBBBB..7.",
     b".66...66..7.",
     b"666....666..",
 ]);
