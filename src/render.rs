@@ -1,5 +1,5 @@
-//! Framebuffer lógico y salida ANSI con medios bloques (`▀`): cada celda
-//! de terminal representa dos píxeles verticales.
+//! Logical framebuffer and ANSI output with half blocks (`▀`): each
+//! terminal cell holds two vertical pixels.
 
 use crate::assets::{ANSI16, ANSI256, PALETTE};
 use crate::sprites::{Sprite, TRANSPARENT};
@@ -24,7 +24,7 @@ impl Frame {
         Frame { w, h, px: vec![fill; w * h] }
     }
 
-    /// Dibuja un sprite con recorte en los bordes; `flip` lo invierte.
+    /// Draws a sprite clipped to the frame; `flip` mirrors it.
     pub fn blit<const W: usize, const H: usize>(
         &mut self, s: &Sprite<W, H>, x: i32, y: i32, flip: bool,
     ) {
@@ -45,7 +45,7 @@ impl Frame {
         self.px[y * self.w + x]
     }
 
-    /// Texto ANSI completo del cuadro (sin borrar pantalla).
+    /// Full ANSI text of the frame (does not clear the screen).
     pub fn to_ansi(&self, mode: Mode) -> String {
         let mut out = String::with_capacity(self.w * self.h * 12);
         for row in (0..self.h).step_by(2) {
@@ -67,7 +67,7 @@ impl Frame {
             if mode != Mode::Ascii {
                 out.push_str("\x1b[0m");
             }
-            out.push_str("\r\n"); // \r: en modo crudo no hay traducción de \n
+            out.push_str("\r\n"); // \r: raw mode does not translate \n
         }
         out
     }
@@ -97,7 +97,7 @@ fn push_colors(out: &mut String, mode: Mode, fg: u8, bg: u8) {
     }
 }
 
-/// Modo `--ascii`: un carácter por celda según el color dominante.
+/// `--ascii` mode: one character per cell from the dominant color.
 fn ascii_cell(top: u8, bot: u8) -> char {
     let c = if top != 0 && top != 1 { top } else { bot };
     match c {

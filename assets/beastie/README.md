@@ -1,16 +1,16 @@
-# assets/beastie — fuera del repositorio público
+# assets/beastie: kept out of the public repository
 
 BSD Daemon Copyright 1988 by Marshall Kirk McKusick. All Rights Reserved.
 
-Los sprites de Beastie van en `beastie.rs` dentro de esta carpeta y solo
-se compilan con `cargo build --features beastie`. El archivo está en
-`.gitignore`: no se publica hasta contar con autorización escrita de su
-titular para distribuirlo. Sin esa opción, el juego usa un compañero
-original (`COMPANION_GAME` en `src/sprites.rs`).
+Beastie sprites go in `beastie.rs` in this folder and only build with
+`cargo build --features beastie`. The file is listed in `.gitignore` and
+is not published until the copyright holder grants written permission to
+distribute it. Without the feature, the game uses an original companion
+(`COMPANION_GAME` in `src/sprites.rs`).
 
-`beastie.rs` debe definir, con el tipo y el decodificador de
+`beastie.rs` must define, using the type and decoder from
 `src/sprites.rs`:
 
     use crate::sprites::{decode, Sprite};
-    pub static BEASTIE_GAME: Sprite<12, 16> = decode([ /* 16 filas */ ]);
-    pub static BEASTIE_ART: Sprite<32, 32> = decode([ /* 32 filas */ ]);
+    pub static BEASTIE_GAME: Sprite<12, 16> = decode([ /* 16 rows */ ]);
+    pub static BEASTIE_ART: Sprite<32, 32> = decode([ /* 32 rows */ ]);

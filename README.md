@@ -1,33 +1,70 @@
-# The Wizard of Tampico — P1 (movimiento)
+# The Wizard of Tampico
 
-Prototipo del juego en Rust, sin dependencias externas. P1: el Wizard
-camina y salta en una escena con suelo, una plataforma y la jaula.
-Requiere una terminal de al menos 80×23. Probado en Linux Mint y FreeBSD.
+A small 8-bit style platformer that runs in a text terminal, written in
+Rust with no dependencies beyond the standard library. It is a side
+project made for fun, with FreeBSD as the main target.
+
+**Status:** domain 1 of 5 is playable. The Wizard walks, jumps, casts
+Arcane Bolt at spectres, collects cauldrons and reaches the exit door.
+Tested on Linux Mint and FreeBSD, locally and over SSH.
+
+## Build and play
 
 ```sh
 cargo build --release
-./target/release/wizard-quest              # 24 bits si COLORTERM lo anuncia; si no, 256
-./target/release/wizard-quest --title      # Wizard 32×32 (estático)
-./target/release/wizard-quest --colors=256 # o --colors=16, --colors=24, --ascii
+./target/release/wizard-quest              # 24-bit color if COLORTERM says so, else 256
+./target/release/wizard-quest --colors=16  # also --colors=24, --colors=256, --ascii
+./target/release/wizard-quest --title      # title art, static
 cargo test
 ```
 
-Controles: ← → o A D para caminar; ↑, W o espacio para saltar; Q, Esc o
-Ctrl-C para salir. La terminal no informa cuándo se suelta una tecla, así
-que cada pulsación mueve unos cuadros y la repetición del teclado los
-prolonga. Sin terminal (salida redirigida) imprime un solo cuadro.
+It needs a terminal of at least 80×23. When the output is not a terminal
+it prints a single frame and exits.
 
-## Arte y licencias
+| Key | Action |
+|---|---|
+| ← → or A D | Walk |
+| ↑, W or Space | Jump |
+| J | Cast Arcane Bolt (free, short cooldown) |
+| P | Pause / resume |
+| R | Restart after game over or victory |
+| Q, Esc or Ctrl-C | Quit and restore the terminal |
 
-| Ruta | Contenido | Licencia |
-|---|---|---|
-| `src/` | Código y sprites originales (Wizard, escenario, compañero provisional) | BSD-2-Clause |
-| `assets/beastie/` | Sprites de Beastie, solo con `--features beastie` | Sujetos a autorización; `*.rs` en `.gitignore` |
-| `tools/` | `png2sprite.py` y la paleta del juego para editores | BSD-2-Clause |
+Terminals do not report key releases, so each press moves the Wizard for a
+few frames and keyboard auto-repeat keeps it going.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/game.rs` | Rules and physics, no I/O; integer sub-pixel positions |
+| `src/level.rs` | Domain maps as text (one character per 8×4 px cell) |
+| `src/render.rs` | Framebuffer and ANSI output with half blocks (`▀`) |
+| `src/term.rs` | Raw terminal mode through a few direct libc calls |
+| `src/sprites.rs`, `src/assets.rs` | Sprites as compile-time literals and the 16-color palette |
+| `tools/` | `png2sprite.py` and palette files for pixel editors |
+| `assets/beastie/` | Beastie sprites, built only with `--features beastie` |
+
+## Drawing sprites
+
+Load `tools/wizard-quest.gpl` (GIMP, Aseprite) or `tools/wizard-quest.hex`
+in your editor, draw at real size (12×16 for characters, 8×8 for enemies
+and items, 32×32 for title art) and convert:
+
+```sh
+python3 tools/png2sprite.py wizard_idle.png --name WIZARD_IDLE
+```
+
+Off-palette pixels are reported as errors instead of being approximated.
+The spectre, bolt, cauldron and door in `src/sprites.rs` are placeholders.
+
+## Art and licensing
+
+Code and original art: BSD-2-Clause.
 
 BSD Daemon Copyright 1988 by Marshall Kirk McKusick. All Rights Reserved.
-Proyecto no oficial; no implica respaldo del FreeBSD Project.
-
-Para dibujar: usar la paleta de `tools/` en el editor, dibujar a tamaño
-real (12×16 en juego, 32×32 en título) y convertir con
-`python3 tools/png2sprite.py cuadro.png --name WIZARD_IDLE --rust`.
+Beastie art is not part of this repository: `assets/beastie/*.rs` is
+ignored by git and only builds with `--features beastie`, pending written
+permission from the copyright holder. Without it, the game uses an
+original placeholder companion. This is an unofficial project and is not
+endorsed by the FreeBSD Project.

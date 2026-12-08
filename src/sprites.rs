@@ -1,10 +1,10 @@
-//! Sprites del juego: matrices de índices de paleta decodificadas al
-//! compilar. `.` es transparente, `0`-`9` y `A`-`F` son índices de la
-//! paleta de `assets.rs`; un símbolo inválido detiene la compilación.
+//! Game sprites: palette-index grids decoded at compile time. `.` is
+//! transparent; `0`-`9` and `A`-`F` index the palette in `assets.rs`. An
+//! invalid symbol stops the build.
 //!
-//! Este archivo es arte original del proyecto (BSD-2-Clause). Los sprites
-//! de Beastie viven aparte, en `assets/beastie/beastie.rs`, y solo se
-//! compilan con la opción `beastie` (pendiente de autorización).
+//! This file is original project art (BSD-2-Clause). Beastie sprites live
+//! apart in `assets/beastie/beastie.rs` and only build with the `beastie`
+//! feature (pending permission).
 
 pub const TRANSPARENT: u8 = 255;
 
@@ -14,7 +14,7 @@ pub struct Sprite<const W: usize, const H: usize> {
 }
 
 impl<const W: usize, const H: usize> Sprite<W, H> {
-    /// `None` fuera del sprite; `Some(TRANSPARENT)` en píxel transparente.
+    /// `None` outside the sprite; `Some(TRANSPARENT)` on a transparent pixel.
     pub fn pixel(&self, x: usize, y: usize, flip_x: bool) -> Option<u8> {
         if x >= W || y >= H {
             return None;
@@ -33,7 +33,7 @@ pub const fn decode<const W: usize, const H: usize>(rows: [&[u8; W]; H]) -> Spri
                 b'.' => TRANSPARENT,
                 b'0'..=b'9' => rows[y][x] - b'0',
                 b'A'..=b'F' => rows[y][x] - b'A' + 10,
-                _ => panic!("símbolo de sprite inválido"),
+                _ => panic!("invalid sprite symbol"),
             };
             x += 1;
         }
@@ -98,11 +98,11 @@ pub static WIZARD_ART: Sprite<32, 32> = decode([
     b"..........000000..0000000.......",
 ]);
 
-// ---------------------------------------------------------------- Escenario
+// ---------------------------------------------------------------- Scenery
 
-/// Compañero cautivo provisional (original): se usa cuando el binario se
-/// compila sin la opción `beastie`.
-#[cfg_attr(feature = "beastie", allow(dead_code))]
+/// Placeholder captive companion (original art), used when the binary is
+/// built without the `beastie` feature.
+#[allow(dead_code)] // domain 5
 pub static COMPANION_GAME: Sprite<12, 16> = decode([
     b"............",
     b"............",
@@ -129,6 +129,7 @@ pub static GROUND: Sprite<8, 4> = decode([
     b"D0DDD0DD",
 ]);
 
+#[allow(dead_code)] // domain 5
 pub static BARS: Sprite<12, 16> = decode([
     b"EEEEEEEEEEEE",
     b"E...E...E..E",
@@ -146,6 +147,51 @@ pub static BARS: Sprite<12, 16> = decode([
     b"E...E...E..E",
     b"E...E...E..E",
     b"EEEEEEEEEEEE",
+]);
+
+// Domain 1 placeholders: minimal shapes to exercise the mechanics, to be
+// replaced by final art without touching the logic.
+
+pub static SPECTRE: Sprite<8, 8> = decode([
+    b"..EEEE..",
+    b".EEEEEE.",
+    b"EE5EE5EE",
+    b"EEEEEEEE",
+    b"EEECCEEE",
+    b"EEEEEEEE",
+    b"E.EE.EE.",
+    b"..E...E.",
+]);
+
+pub static BOLT: Sprite<4, 2> = decode([
+    b".CF3",
+    b"3FC.",
+]);
+
+pub static CAULDRON: Sprite<8, 8> = decode([
+    b"..C.C...",
+    b"...C.C..",
+    b"00000000",
+    b".055550.",
+    b"0EEEEEE0",
+    b"0EEEEEE0",
+    b".0EEEE0.",
+    b"..0..0..",
+]);
+
+pub static DOOR: Sprite<8, 12> = decode([
+    b"..BBBB..",
+    b".BDDDDB.",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BDDDDBDB",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BDDDDDDB",
+    b"BBBBBBBB",
 ]);
 
 pub static MOON: Sprite<4, 4> = decode([
@@ -179,6 +225,10 @@ mod tests {
         check(&GROUND);
         check(&BARS);
         check(&MOON);
+        check(&SPECTRE);
+        check(&BOLT);
+        check(&CAULDRON);
+        check(&DOOR);
     }
 
     #[test]

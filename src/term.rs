@@ -1,7 +1,7 @@
-//! Terminal en modo crudo con FFI mínimo a la libc del sistema (la misma
-//! que ya enlaza `std`). `termios` se trata como búfer opaco: solo pasa
-//! entre `tcgetattr`, `cfmakeraw` y `tcsetattr`, así que su disposición,
-//! distinta en Linux y FreeBSD, no importa.
+//! Raw terminal mode through minimal FFI to the system libc (already linked
+//! by `std`). `termios` is an opaque buffer that only travels between
+//! `tcgetattr`, `cfmakeraw` and `tcsetattr`, so its layout, which differs
+//! between Linux and FreeBSD, never matters.
 
 use crate::game::Input;
 use std::io::{self, Write};
@@ -44,8 +44,8 @@ pub fn is_tty() -> bool {
     unsafe { isatty(0) == 1 && isatty(1) == 1 }
 }
 
-/// Restaura la terminal; también lo llama el gancho de pánico, porque con
-/// `panic = "abort"` no corre `Drop`.
+/// Restores the terminal. The panic hook calls it too, because
+/// `panic = "abort"` skips `Drop`.
 fn restore() {
     if let Some(t) = ORIGINAL.get() {
         unsafe { tcsetattr(0, TCSANOW, t) };
@@ -83,7 +83,7 @@ impl Drop for RawMode {
     }
 }
 
-/// Espera hasta `timeout` por teclas y devuelve las acciones leídas.
+/// Waits up to `timeout` for keys and returns the actions read.
 pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
     let mut fd = PollFd { fd: 0, events: POLLIN, revents: 0 };
     let ms = timeout.as_millis().min(1000) as i32;
@@ -91,7 +91,7 @@ pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
         0 => return Ok(Vec::new()),
         n if n < 0 => {
             let e = io::Error::last_os_error();
-            // SIGWINCH y similares interrumpen poll: no es un error.
+            // SIGWINCH and friends interrupt poll: not an error.
             return if e.kind() == io::ErrorKind::Interrupted { Ok(Vec::new()) } else { Err(e) };
         }
         _ => {}
@@ -99,7 +99,7 @@ pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
     let mut buf = [0u8; 64];
     let n = unsafe { read(0, buf.as_mut_ptr(), buf.len()) };
     if n <= 0 {
-        return Ok(vec![Input::Quit]); // EOF: la terminal se cerró
+        return Ok(vec![Input::Quit]); // EOF: the terminal went away
     }
     Ok(parse(&buf[..n as usize]))
 }
@@ -122,6 +122,9 @@ fn parse(b: &[u8]) -> Vec<Input> {
             b'a' | b'A' => Some(Input::Left),
             b'd' | b'D' => Some(Input::Right),
             b'w' | b'W' | b' ' => Some(Input::Jump),
+            b'j' | b'J' => Some(Input::Fire),
+            b'p' | b'P' => Some(Input::Pause),
+            b'r' | b'R' => Some(Input::Restart),
             _ => None,
         };
         out.extend(k);
@@ -139,6 +142,6 @@ mod tests {
         let k = parse(b"\x1b[D\x1b[Cw \x1b");
         assert_eq!(k, [Input::Left, Input::Right, Input::Jump, Input::Jump, Input::Quit]);
         assert_eq!(parse(&[3]), [Input::Quit]);
-        assert_eq!(parse(b"\x1b[B"), []); // abajo: sin acción
+        assert_eq!(parse(b"\x1b[B"), []); // down: no action
     }
 }

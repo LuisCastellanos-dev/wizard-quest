@@ -3,12 +3,12 @@ name = "wizard-quest"
 version = "0.0.1"
 edition = "2021"
 license = "BSD-2-Clause"
-description = "The Wizard of Tampico: a small terminal platformer (P1 movement prototype)"
+description = "The Wizard of Tampico: a small terminal platformer (domain 1 playable)"
 
 [dependencies]
 
 [features]
-# Sprites de Beastie (assets/beastie/beastie.rs), sujetos a autorización.
+# Beastie sprites (assets/beastie/beastie.rs), subject to permission.
 beastie = []
 
 [profile.release]
@@ -18,5 +18,5 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# Raíz propia: no buscar un workspace en directorios superiores.
+# Own root: do not look for a workspace in parent directories.
 [workspace]
