@@ -69,12 +69,13 @@ pub struct Player {
     dir: i32,
     hold: u8,
     jump: bool,
+    air: i32,
     pub facing_left: bool,
 }
 
 impl Player {
     fn new(px: i32, py: i32) -> Self {
-        Player { x: px * SUB, y: py * SUB, vy: 0, dir: 0, hold: 0, jump: false, facing_left: false }
+        Player { x: px * SUB, y: py * SUB, vy: 0, dir: 0, hold: 0, jump: false, air: 0, facing_left: false }
     }
 
     /// Top-left corner of the sprite, in pixels.
@@ -109,11 +110,20 @@ impl Player {
     }
 
     fn tick(&mut self, lvl: &Level) {
-        if self.hold > 0 {
-            self.hold -= 1;
-            self.x = (self.x + self.dir * WALK).clamp(0, (lvl.width() - HIT.1) * SUB);
-        }
         let grounded = self.grounded(lvl);
+        // Momentum: once airborne the Wizard keeps drifting the way he was
+        // walking until he lands, even if key repeat stops (pressing Jump
+        // interrupts the repeat of the arrow key). A press in the air steers.
+        let step = if self.hold > 0 {
+            self.hold -= 1;
+            self.dir
+        } else if grounded {
+            0
+        } else {
+            self.air
+        };
+        self.air = if grounded && !self.jump { 0 } else { step };
+        self.x = (self.x + step * WALK).clamp(0, (lvl.width() - HIT.1) * SUB);
         if self.jump && grounded {
             self.vy = -JUMP;
         }
@@ -356,6 +366,21 @@ mod tests {
         }
         (0..60).for_each(|_| w.tick());
         assert_eq!(w.player.pos().1, 24, "walking off the edge drops to the ground");
+    }
+
+    #[test]
+    fn jump_keeps_momentum_until_landing() {
+        let mut w = world(&FLAT);
+        w.press(Input::Right); // a single press, then Jump stops key repeat
+        w.press(Input::Jump);
+        let x0 = w.player.pos().0;
+        (0..60).for_each(|_| w.tick());
+        let drift = w.player.pos().0 - x0;
+        assert!(drift >= 24, "drift {drift} px: the jump should arc forward");
+        assert!(w.player.grounded(&w.level));
+        let x1 = w.player.pos().0;
+        (0..10).for_each(|_| w.tick());
+        assert_eq!(w.player.pos().0, x1, "no sliding after landing");
     }
 
     #[test]
