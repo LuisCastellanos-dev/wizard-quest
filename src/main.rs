@@ -16,7 +16,9 @@ mod beastie;
 use game::{Input, Status, World, MAX_HP, MAX_MANA, VIEW_H, VIEW_W};
 use level::{Level, DOMAIN_1};
 use render::{Frame, Mode};
-use sprites::{Sprite, BOLT, CAULDRON, DOOR, GROUND, MOON, SPECTRE, WIZARD_ART, WIZARD_GAME};
+use sprites::{
+    Sprite, BOLT, CAULDRON, DOOR, GROUND, MOON, SPECTRE, WIZARD_ART, WIZARD_GAME, WIZARD_STRIDE,
+};
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
@@ -55,7 +57,8 @@ fn scene(w: &World) -> Frame {
     }
     if w.player_visible() {
         let (x, y) = w.player.pos();
-        f.blit(&WIZARD_GAME, x - cam, y, w.player.facing_left);
+        let sprite = [&WIZARD_GAME, &WIZARD_STRIDE][w.player.pose];
+        f.blit(sprite, x - cam, y, w.player.facing_left);
     }
     f
 }

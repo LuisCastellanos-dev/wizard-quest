@@ -18,6 +18,7 @@ const HIT: (i32, i32) = (2, 10); // solid columns of the sprite
 // frames, and keyboard auto-repeat keeps renewing them.
 const HOLD_FIRST: u8 = 8;
 const HOLD_REPEAT: u8 = 5;
+const STRIDE_FRAMES: usize = 4; // walk pose changes every 4 px
 
 pub const MAX_HP: u8 = 3;
 pub const MAX_MANA: u8 = 10;
@@ -70,12 +71,15 @@ pub struct Player {
     hold: u8,
     jump: bool,
     air: i32,
+    stride: u32,
+    /// 0 standing, 1 stride: alternates while walking, stride in the air.
+    pub pose: usize,
     pub facing_left: bool,
 }
 
 impl Player {
     fn new(px: i32, py: i32) -> Self {
-        Player { x: px * SUB, y: py * SUB, vy: 0, dir: 0, hold: 0, jump: false, air: 0, facing_left: false }
+        Player { x: px * SUB, y: py * SUB, vy: 0, dir: 0, hold: 0, jump: false, air: 0, stride: 0, pose: 0, facing_left: false }
     }
 
     /// Top-left corner of the sprite, in pixels.
@@ -123,6 +127,8 @@ impl Player {
             self.air
         };
         self.air = if grounded && !self.jump { 0 } else { step };
+        self.stride = if grounded && step != 0 { self.stride + 1 } else { 0 };
+        self.pose = if !grounded { 1 } else { (self.stride as usize / STRIDE_FRAMES) % 2 };
         self.x = (self.x + step * WALK).clamp(0, (lvl.width() - HIT.1) * SUB);
         if self.jump && grounded {
             self.vy = -JUMP;
@@ -381,6 +387,23 @@ mod tests {
         let x1 = w.player.pos().0;
         (0..10).for_each(|_| w.tick());
         assert_eq!(w.player.pos().0, x1, "no sliding after landing");
+    }
+
+    #[test]
+    fn walking_alternates_poses() {
+        let mut w = world(&FLAT);
+        let mut poses = Vec::new();
+        for _ in 0..16 {
+            w.press(Input::Right);
+            w.tick();
+            poses.push(w.player.pose);
+        }
+        assert!(poses.contains(&0) && poses.contains(&1), "{poses:?}");
+        (0..10).for_each(|_| w.tick());
+        assert_eq!(w.player.pose, 0, "standing still");
+        w.press(Input::Jump);
+        (0..3).for_each(|_| w.tick());
+        assert_eq!(w.player.pose, 1, "stride pose in the air");
     }
 
     #[test]

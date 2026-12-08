@@ -63,6 +63,27 @@ pub static WIZARD_GAME: Sprite<12, 16> = decode([
     b"...FF0FF....",
 ]);
 
+/// Placeholder stride pose (feet apart) for walking and jumping: the idle
+/// sprite with only the last row changed. Replace with final walk frames.
+pub static WIZARD_STRIDE: Sprite<12, 16> = decode([
+    b".....2232...",
+    b"....22322...",
+    b"...2222.....",
+    b"...25522....",
+    b"..2222222...",
+    b".522222222..",
+    b"...0F0F0....",
+    b".5.0FBF0....",
+    b"5F5.EFF.5...",
+    b".D.5FFF52...",
+    b".D052F5250..",
+    b".B0522252B..",
+    b".D.522252...",
+    b".D.522252...",
+    b"...022220...",
+    b"..FF....FF..",
+]);
+
 pub static WIZARD_ART: Sprite<32, 32> = decode([
     b"..................0000..........",
     b"...............000223200........",
@@ -220,6 +241,7 @@ mod tests {
     #[test]
     fn sprites_are_valid() {
         check(&WIZARD_GAME);
+        check(&WIZARD_STRIDE);
         check(&WIZARD_ART);
         check(&COMPANION_GAME);
         check(&GROUND);
