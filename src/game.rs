@@ -301,7 +301,7 @@ impl Ambient {
             crab_x: 12 * ASUB,
             crab_dir: 1,
             crab_pause: 0,
-            rac_x: 66 * ASUB,
+            rac_x: 20 * ASUB,
             rac_dir: 1,
             rac_pause: 0,
         }
@@ -341,7 +341,7 @@ impl Ambient {
         self.gull_y = self.gull_y.clamp(5 * ASUB, 15 * ASUB);
         let r = &mut self.rng;
         Self::walk(&mut self.crab_x, &mut self.crab_dir, &mut self.crab_pause, 4, 16, ASUB / 2, r);
-        Self::walk(&mut self.rac_x, &mut self.rac_dir, &mut self.rac_pause, 65, 68, ASUB / 4, r);
+        Self::walk(&mut self.rac_x, &mut self.rac_dir, &mut self.rac_pause, 18, 24, ASUB / 4, r);
     }
 }
 

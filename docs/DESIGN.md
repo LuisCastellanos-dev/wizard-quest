@@ -499,13 +499,16 @@ through them.
 
 Resting, the raccoon sits and the crab freezes on frame 0. They use a
 fixed range, not the map: if you move a platform, check their ranges.
+Keep them on a background they contrast with: the gray raccoon used to
+walk at 65–68 px, over the gray rocks and behind the door, and could not
+be seen. On the sand it reads clearly.
 
 ### Tuning
 
 | Value | Crab | Raccoon |
 |-------|------|---------|
 | Speed | `ASUB / 2` (0.5 px/tick) | `ASUB / 4` (0.25 px/tick) |
-| Range | 4–16 px | 65–68 px |
+| Range | 4–16 px | 18–24 px |
 | Rest chance | 1 in 90 | 1 in 90 |
 | Rest length | `20 + rng % 30` ticks | same |
 
