@@ -607,6 +607,12 @@ enemy touching the Wizard can be behind that point; step back first.
 ticks (**palette cycling**), mirrored when flying left so the bright core
 leads (`FIREBALL_0..2` in `src/art.rs`).
 
+**Trail:** behind the ball, up to 7 px long: orange next to it, red
+further back, gray smoke at the end (`TRAIL` in `src/main.rs`). The
+loose pixels switch rows every 2 ticks, so the trail flickers. It only
+covers the distance already flown, so it never shows behind the hand.
+The trail is drawn only; it does not collide.
+
 ### Tuning
 
 | Value | Where | Current | Safe range | Too low | Too high |
@@ -653,6 +659,7 @@ columns in reverse to face left. One drawing, two directions.
 | Crab legs | 2 | 4 ticks | Frozen while resting |
 | Raccoon | 2 | 6 ticks | Sitting sprite while resting |
 | Fireball | 3 | 3 ticks | Always |
+| Fireball trail | 2 | 2 ticks | Never longer than the distance flown |
 | Lagoon water lines | moving | 1 px every 3 ticks | Laguna only |
 
 The Wizard's legs follow **distance**, not time, so they never slide:
@@ -862,6 +869,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `pit_costs_a_life_and_returns_to_start` | Falling out of the screen |
 | `fireballs_are_bounded_and_hit_points_count` | Pool of 2; an orc takes two hits |
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
+| `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
 | `ring_zero_stars_are_frozen_until_victory` | The ending made visible |
 | `sky_is_deterministic` | Same domain, same stars |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |

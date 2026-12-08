@@ -226,6 +226,8 @@ pub struct Fireball {
     pub y: i32,
     pub dir: i32,
     pub ttl: u8,
+    /// Where it was cast: the trail never reaches behind the hand.
+    pub origin: i32,
 }
 
 /// xorshift32: same seed, same sequence on every machine.
@@ -409,7 +411,8 @@ impl World {
         let (x, y) = self.player.pos();
         let dir = if self.player.facing_left { -1 } else { 1 };
         if let Some(f) = self.fireballs.iter_mut().find(|f| f.ttl == 0) {
-            *f = Fireball { x: if dir > 0 { x + 12 } else { x - 3 }, y: y + 8, dir, ttl: FIRE_TTL };
+            let fx = if dir > 0 { x + 12 } else { x - 3 };
+            *f = Fireball { x: fx, y: y + 8, dir, ttl: FIRE_TTL, origin: fx };
             self.cooldown = FIRE_COOLDOWN;
         }
     }

@@ -101,9 +101,8 @@ fn scene(w: &World) -> Frame {
             game::Kind::Boss => f.blit(&BOSS, e.x(), e.y, flip),
         }
     }
-    let fire = [&FIREBALL_0, &FIREBALL_1, &FIREBALL_2][(t / 3 % 3) as usize];
     for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
-        f.blit(fire, b.x, b.y, b.dir < 0);
+        fireball(&mut f, b, t);
     }
     if w.player_visible() {
         let (x, y) = w.player.pos();
@@ -114,6 +113,26 @@ fn scene(w: &World) -> Frame {
         companion(&mut f);
     }
     f
+}
+
+/// Trail behind a fireball: (pixels behind the ball, row 0-2, color) for
+/// two flicker frames. Orange next to the ball, red further back, then
+/// gray smoke; the loose pixels alternate rows so the trail flickers.
+const TRAIL: [[(i32, i32, u8); 8]; 2] = [
+    [(1, 1, 12), (1, 0, 11), (2, 1, 12), (3, 1, 11), (3, 2, 11), (4, 1, 11), (5, 0, 14), (6, 1, 14)],
+    [(1, 1, 12), (1, 2, 11), (2, 1, 12), (3, 1, 11), (3, 0, 11), (4, 1, 11), (5, 2, 14), (7, 1, 14)],
+];
+
+fn fireball(f: &mut Frame, b: &game::Fireball, t: u32) {
+    let travelled = (b.x - b.origin).abs();
+    for &(back, row, c) in &TRAIL[(t / 2 % 2) as usize] {
+        if back <= travelled {
+            let x = if b.dir > 0 { b.x - back } else { b.x + 2 + back };
+            f.rect(x, b.y + row, 1, 1, c);
+        }
+    }
+    let ball = [&FIREBALL_0, &FIREBALL_1, &FIREBALL_2][(t / 3 % 3) as usize];
+    f.blit(ball, b.x, b.y, b.dir < 0);
 }
 
 #[cfg(not(feature = "beastie"))]
@@ -274,6 +293,18 @@ mod tests {
         let b = *w.fireballs.iter().find(|b| b.ttl > 0).expect("a fireball should be flying");
         let center = scene(&w).get(b.x + 1, b.y + 1).unwrap();
         assert!([10, 11, 12, 15].contains(&center), "center pixel was {center}");
+    }
+
+    #[test]
+    fn fireball_leaves_a_trail_behind_it_only() {
+        let mut w = World::new(0); // Laguna: open water ahead of the start
+        w.press(Input::Fire);
+        (0..4).for_each(|_| w.tick());
+        let b = *w.fireballs.iter().find(|b| b.ttl > 0).expect("a fireball should be flying");
+        let f = scene(&w);
+        let fire = |x: i32| (0..3).any(|r| matches!(f.get(x, b.y + r), Some(11 | 12)));
+        assert!(fire(b.x - 1) && fire(b.x - 3), "trail right behind the ball");
+        assert!(!fire(b.origin - 1), "nothing behind the hand");
     }
 
     #[test]
