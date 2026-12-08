@@ -1,0 +1,22 @@
+[package]
+name = "wizard-quest"
+version = "0.0.1"
+edition = "2021"
+license = "BSD-2-Clause"
+description = "The Wizard of Tampico: a small terminal platformer (P0 visual spike)"
+
+[dependencies]
+
+[features]
+# Sprites de Beastie (assets/beastie/beastie.rs), sujetos a autorización.
+beastie = []
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Raíz propia: no buscar un workspace en directorios superiores.
+[workspace]
