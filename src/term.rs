@@ -1,0 +1,144 @@
+//! Terminal en modo crudo con FFI mínimo a la libc del sistema (la misma
+//! que ya enlaza `std`). `termios` se trata como búfer opaco: solo pasa
+//! entre `tcgetattr`, `cfmakeraw` y `tcsetattr`, así que su disposición,
+//! distinta en Linux y FreeBSD, no importa.
+
+use crate::game::Input;
+use std::io::{self, Write};
+use std::sync::OnceLock;
+use std::time::Duration;
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+struct Termios([u8; 256]);
+
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+#[cfg(target_os = "linux")]
+type Nfds = u64;
+#[cfg(not(target_os = "linux"))]
+type Nfds = u32;
+
+extern "C" {
+    fn tcgetattr(fd: i32, t: *mut Termios) -> i32;
+    fn tcsetattr(fd: i32, action: i32, t: *const Termios) -> i32;
+    fn cfmakeraw(t: *mut Termios);
+    fn isatty(fd: i32) -> i32;
+    fn poll(fds: *mut PollFd, n: Nfds, timeout_ms: i32) -> i32;
+    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
+}
+
+const TCSANOW: i32 = 0;
+const POLLIN: i16 = 1;
+const ENTER: &[u8] = b"\x1b[?1049h\x1b[?25l\x1b[2J";
+const LEAVE: &[u8] = b"\x1b[0m\x1b[?25h\x1b[?1049l";
+
+static ORIGINAL: OnceLock<Termios> = OnceLock::new();
+
+pub fn is_tty() -> bool {
+    unsafe { isatty(0) == 1 && isatty(1) == 1 }
+}
+
+/// Restaura la terminal; también lo llama el gancho de pánico, porque con
+/// `panic = "abort"` no corre `Drop`.
+fn restore() {
+    if let Some(t) = ORIGINAL.get() {
+        unsafe { tcsetattr(0, TCSANOW, t) };
+    }
+    let _ = io::stdout().write_all(LEAVE);
+    let _ = io::stdout().flush();
+}
+
+pub struct RawMode;
+
+impl RawMode {
+    pub fn enter() -> io::Result<RawMode> {
+        let mut t = Termios([0; 256]);
+        if unsafe { tcgetattr(0, &mut t) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let _ = ORIGINAL.set(t);
+        unsafe { cfmakeraw(&mut t) };
+        if unsafe { tcsetattr(0, TCSANOW, &t) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            restore();
+            hook(info);
+        }));
+        io::stdout().write_all(ENTER)?;
+        Ok(RawMode)
+    }
+}
+
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        restore();
+    }
+}
+
+/// Espera hasta `timeout` por teclas y devuelve las acciones leídas.
+pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
+    let mut fd = PollFd { fd: 0, events: POLLIN, revents: 0 };
+    let ms = timeout.as_millis().min(1000) as i32;
+    match unsafe { poll(&mut fd, 1, ms) } {
+        0 => return Ok(Vec::new()),
+        n if n < 0 => {
+            let e = io::Error::last_os_error();
+            // SIGWINCH y similares interrumpen poll: no es un error.
+            return if e.kind() == io::ErrorKind::Interrupted { Ok(Vec::new()) } else { Err(e) };
+        }
+        _ => {}
+    }
+    let mut buf = [0u8; 64];
+    let n = unsafe { read(0, buf.as_mut_ptr(), buf.len()) };
+    if n <= 0 {
+        return Ok(vec![Input::Quit]); // EOF: la terminal se cerró
+    }
+    Ok(parse(&buf[..n as usize]))
+}
+
+fn parse(b: &[u8]) -> Vec<Input> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let k = match b[i] {
+            0x1b if b.get(i + 1) == Some(&b'[') && i + 2 < b.len() => {
+                i += 2;
+                match b[i] {
+                    b'A' => Some(Input::Jump),
+                    b'C' => Some(Input::Right),
+                    b'D' => Some(Input::Left),
+                    _ => None,
+                }
+            }
+            0x1b | 3 | b'q' | b'Q' => Some(Input::Quit), // Esc, Ctrl-C, q
+            b'a' | b'A' => Some(Input::Left),
+            b'd' | b'D' => Some(Input::Right),
+            b'w' | b'W' | b' ' => Some(Input::Jump),
+            _ => None,
+        };
+        out.extend(k);
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_arrows_letters_and_quit() {
+        let k = parse(b"\x1b[D\x1b[Cw \x1b");
+        assert_eq!(k, [Input::Left, Input::Right, Input::Jump, Input::Jump, Input::Quit]);
+        assert_eq!(parse(&[3]), [Input::Quit]);
+        assert_eq!(parse(b"\x1b[B"), []); // abajo: sin acción
+    }
+}

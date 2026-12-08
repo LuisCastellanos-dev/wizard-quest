@@ -1,16 +1,21 @@
-# The Wizard of Tampico — P0 (escena de prueba)
+# The Wizard of Tampico — P1 (movimiento)
 
-Prototipo del juego en Rust, sin dependencias externas. P0 solo dibuja
-escenas estáticas para validar el estilo en terminal: no lee teclado ni
-tiene física todavía.
+Prototipo del juego en Rust, sin dependencias externas. P1: el Wizard
+camina y salta en una escena con suelo, una plataforma y la jaula.
+Requiere una terminal de al menos 80×23. Probado en Linux Mint y FreeBSD.
 
 ```sh
 cargo build --release
-./target/release/wizard-quest              # escena; 24 bits si COLORTERM lo anuncia
-./target/release/wizard-quest --title      # Wizard 32×32
+./target/release/wizard-quest              # 24 bits si COLORTERM lo anuncia; si no, 256
+./target/release/wizard-quest --title      # Wizard 32×32 (estático)
 ./target/release/wizard-quest --colors=256 # o --colors=16, --colors=24, --ascii
 cargo test
 ```
+
+Controles: ← → o A D para caminar; ↑, W o espacio para saltar; Q, Esc o
+Ctrl-C para salir. La terminal no informa cuándo se suelta una tecla, así
+que cada pulsación mueve unos cuadros y la repetición del teclado los
+prolonga. Sin terminal (salida redirigida) imprime un solo cuadro.
 
 ## Arte y licencias
 

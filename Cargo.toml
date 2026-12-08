@@ -3,7 +3,7 @@ name = "wizard-quest"
 version = "0.0.1"
 edition = "2021"
 license = "BSD-2-Clause"
-description = "The Wizard of Tampico: a small terminal platformer (P0 visual spike)"
+description = "The Wizard of Tampico: a small terminal platformer (P1 movement prototype)"
 
 [dependencies]
 
