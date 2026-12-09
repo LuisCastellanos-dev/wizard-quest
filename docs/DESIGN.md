@@ -583,8 +583,7 @@ water. That check is the difference between "alive" and "broken".
 ### What it is
 
 The Wizard's spell: a small ball of fire that flies straight ahead and
-disappears when it hits a platform, an enemy, the screen edge, or runs
-out of time. In the story it is the oldest signal: it does not ask a
+disappears when it hits an enemy, the screen edge, or runs out of time. In the story it is the oldest signal: it does not ask a
 process to stop, it ends it.
 
 ### How it works
@@ -600,10 +599,15 @@ process to stop, it ends it.
 
 1. Loses 1 tick of lifetime.
 2. Moves **3 times, 1 px each**, checking after every pixel:
-   - platform cell or screen edge → gone;
+   - screen edge → gone;
    - enemy → the enemy loses 1 hit point; the fireball is gone.
 
 Moving in 1-pixel steps (a **sweep**) means it never skips a thin enemy.
+
+**Platforms do not stop it.** Like the Wizard, the fireball treats every
+platform as one-way. It flies at chest height (8 px below the top of the
+sprite), the same height as the low platforms of Playa Miramar and
+Hanging Pass, which used to swallow every cast aimed under them *(tested)*.
 
 **Range:** 25 × 3 = 75 px, almost the whole screen.
 
@@ -877,6 +881,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `walking_into_a_pit_falls_and_ledges_need_the_feet` | Pits swallow a walking Wizard; no standing on a ledge's last pixel |
 | `fireballs_are_bounded_and_hit_points_count` | Pool of 2; an orc takes two hits |
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
+| `fireballs_fly_under_the_bridge` | Low platforms do not block a cast |
 | `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
 | `ring_zero_stars_are_frozen_until_victory` | The ending made visible |
 | `sky_is_deterministic` | Same domain, same stars |
@@ -928,6 +933,7 @@ assumes they exist.
 | Variable jump height | Short tap = small hop | **No.** Needs key releases |
 | Turning in place | Face the other way without stepping | Yes, with a dedicated key |
 | Bouncing fireball | Fireball follows gravity and bounces | Yes |
+| Solid walls | Platforms or walls that stop the Wizard and fireballs sideways | Yes, with a new map symbol |
 | Map-aware ambient walkers | Crab and raccoon use ledge detection | Yes |
 | Stomping enemies | Landing on an enemy defeats it | Yes |
 

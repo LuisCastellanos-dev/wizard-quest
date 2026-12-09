@@ -463,7 +463,10 @@ impl World {
             f.ttl -= 1;
             for _ in 0..FIRE_STEPS {
                 f.x += f.dir;
-                if dom.blocks(f.x, f.y, 3, 3) {
+                // Platforms are one-way for fireballs too: only the screen
+                // edge stops them. Low platforms used to swallow every cast
+                // aimed under them (the Hanging Pass bridge).
+                if f.x < 0 || f.x + 3 > dom.width() {
                     f.ttl = 0;
                     break;
                 }
@@ -629,6 +632,16 @@ mod tests {
         assert!(!w.player.grounded(&DOMAINS[3]));
         w.player = Player::new(26, 12);
         assert!(w.player.grounded(&DOMAINS[3]), "feet over the platform: standing");
+    }
+
+    #[test]
+    fn fireballs_fly_under_the_bridge() {
+        let mut w = World::new(3); // Hanging Pass: orc behind the low bridge end
+        w.enemies.retain(|e| e.kind == Kind::Orc);
+        w.player = Player::new(52, 24);
+        w.press(Input::Fire);
+        (0..10).for_each(|_| w.tick());
+        assert_eq!(w.enemies[0].hp, 1, "the fireball crosses the platform and hits");
     }
 
     #[test]

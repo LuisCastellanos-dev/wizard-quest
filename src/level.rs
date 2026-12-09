@@ -131,7 +131,9 @@ impl Domain {
     }
 
     /// Does the pixel rectangle touch a surface cell or leave the screen
-    /// sideways or upward? Enemies and fireballs treat that as a wall.
+    /// sideways or upward? Only tests use it: in the game every surface is
+    /// one-way, so nothing collides with platforms sideways.
+    #[cfg(test)]
     pub fn blocks(&self, x: i32, y: i32, w: i32, h: i32) -> bool {
         if x < 0 || x + w > self.width() || y < 0 {
             return true;
