@@ -777,7 +777,7 @@ average: N = 30 → once a second, N = 90 → every 3 s.
 | After losing a life | Blink and invulnerability for 30 ticks |
 | To finish a domain | Collect both cauldrons, defeat every enemy, then touch the door at (72, 32) *(tested)* |
 | Next domain | Starts fresh but keeps the lives left *(tested)* |
-| Last domain | Winning shows the companion and wakes the stars |
+| Last domain | Winning wakes the stars and the freed companion floats beside the Wizard, away from the door |
 | Game over | 0 lives; `r` restarts the domain |
 
 | Value | Where | Current |
@@ -883,7 +883,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
 | `fireballs_fly_under_the_bridge` | Low platforms do not block a cast |
 | `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
-| `ring_zero_stars_are_frozen_until_victory` | The ending made visible |
+| `ring_zero_stars_are_frozen_until_victory` | The ending made visible: frozen stars, then twinkling as the clock keeps running after victory |
 | `sky_is_deterministic` | Same domain, same stars |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
 | `walking_alternates_poses` | Legs move while walking, stand still otherwise |

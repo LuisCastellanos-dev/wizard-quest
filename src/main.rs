@@ -110,7 +110,10 @@ fn scene(w: &World) -> Frame {
         f.blit(sprite, x, y, w.player.facing_left);
     }
     if w.status == Status::Won {
-        companion(&mut f);
+        // The freed companion floats beside the Wizard, on the side away
+        // from the door, bobbing gently.
+        let (x, y) = w.player.pos();
+        companion(&mut f, x, y + wave(t, 3, 0, 2));
     }
     f
 }
@@ -136,13 +139,13 @@ fn fireball(f: &mut Frame, b: &game::Fireball, t: u32) {
 }
 
 #[cfg(not(feature = "beastie"))]
-fn companion(f: &mut Frame) {
-    f.blit(&COMPANION, 63, 22, false);
+fn companion(f: &mut Frame, x: i32, y: i32) {
+    f.blit(&COMPANION, (x - 8).max(0), y + 2, false);
 }
 
 #[cfg(feature = "beastie")]
-fn companion(f: &mut Frame) {
-    f.blit(&beastie::BEASTIE_GAME, 60, 24, false);
+fn companion(f: &mut Frame, x: i32, y: i32) {
+    f.blit(&beastie::BEASTIE_GAME, (x - 14).max(0), y, false);
 }
 
 fn hud(w: &World) -> String {
@@ -322,7 +325,7 @@ mod tests {
         assert_eq!(seen, 0, "no star twinkles while Ring Zero holds");
         w.status = Status::Won;
         for _ in 0..100 {
-            w.t += 1;
+            w.tick();
             seen += lit(&w);
         }
         assert!(seen > 0, "stars twinkle again after the victory");

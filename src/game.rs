@@ -430,6 +430,10 @@ impl World {
     }
 
     pub fn tick(&mut self) {
+        if self.status == Status::Won {
+            self.t = self.t.wrapping_add(1); // the world keeps breathing: stars twinkle
+            return;
+        }
         if self.status != Status::Playing {
             return;
         }
