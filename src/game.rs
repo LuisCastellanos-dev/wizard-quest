@@ -14,6 +14,10 @@ const MAX_FALL: i32 = 64; // 4 px/tick
 const WALK: i32 = 16; // 1 px/tick
 pub const H: i32 = 16;
 pub const HIT: (i32, i32) = (2, 10); // solid columns of the 12 px sprite
+/// Columns that must be over a surface to stand: the middle of the feet.
+/// The whole hitbox would let the Wizard stand on one pixel of a ledge,
+/// looking suspended in the air, and walk across one-cell pits.
+pub const FEET: (i32, i32) = (4, 6);
 
 // Terminals do not report key releases: each press moves for a few
 // frames, and keyboard auto-repeat keeps renewing them.
@@ -95,7 +99,7 @@ impl Player {
     }
 
     fn supported_at(&self, lvl: &Domain, px: i32, feet: i32) -> bool {
-        lvl.supported(px + HIT.0, px + HIT.1, feet)
+        lvl.supported(px + FEET.0, px + FEET.1, feet)
     }
 
     pub fn grounded(&self, lvl: &Domain) -> bool {
@@ -519,7 +523,7 @@ mod tests {
     fn start_is_clear_and_on_the_floor() {
         for d in &DOMAINS {
             assert!(!d.blocks(START.0 + HIT.0, START.1, HIT.1 - HIT.0, H), "{}", d.name);
-            assert!(d.supported(START.0 + HIT.0, START.0 + HIT.1, START.1 + H), "{}", d.name);
+            assert!(d.supported(START.0 + FEET.0, START.0 + FEET.1, START.1 + H), "{}", d.name);
         }
     }
 
@@ -609,6 +613,25 @@ mod tests {
     }
 
     #[test]
+    fn walking_into_a_pit_falls_and_ledges_need_the_feet() {
+        let mut w = World::new(1); // Playa Miramar: one-cell pit at x 32..39
+        w.enemies.clear();
+        w.player = Player::new(20, 24);
+        for _ in 0..30 {
+            w.press(Input::Right);
+            w.tick();
+        }
+        assert_eq!(w.lives, START_LIVES - 1, "a one-cell pit swallows the Wizard");
+        // Hanging Pass: the platform at x 16..31 cannot hold him by its last pixel.
+        let mut w = World::new(3);
+        w.player = Player::new(28, 12);
+        w.tick();
+        assert!(!w.player.grounded(&DOMAINS[3]));
+        w.player = Player::new(26, 12);
+        assert!(w.player.grounded(&DOMAINS[3]), "feet over the platform: standing");
+    }
+
+    #[test]
     fn door_opens_only_when_the_domain_is_free() {
         let mut w = World::new(1);
         w.player = Player::new(DOOR.0 - 2, 24);
@@ -641,7 +664,7 @@ mod tests {
     fn every_enemy_can_be_hit_from_the_floor() {
         for (d, dom) in DOMAINS.iter().enumerate() {
             for target in 0..dom.enemies.len() {
-                let hit = (0..=VIEW_W - HIT.1).filter(|&x| dom.supported(x + HIT.0, x + HIT.1, 40)).any(|x| {
+                let hit = (0..=VIEW_W - HIT.1).filter(|&x| dom.supported(x + FEET.0, x + FEET.1, 40)).any(|x| {
                     let mut w = World::new(d);
                     w.enemies[target].hp = 99;
                     for _ in 0..300 {

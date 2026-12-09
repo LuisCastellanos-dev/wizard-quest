@@ -354,8 +354,11 @@ behavior. Only the screen edges stop him sideways.
 ### How it works
 
 **Standing** (`Player::grounded`): falling or still, at an exact pixel,
-and a surface cell lies right under the feet anywhere across the hitbox
-width (`Domain::supported`).
+and a surface cell lies right under the **middle of the feet**, sprite
+columns 4 and 5 (`FEET`, `Domain::supported`). The feet, not the whole
+hitbox: with the full 8 px width the Wizard could stand on the last
+pixel of a ledge, looking suspended in the air, and walk straight across
+one-cell pits *(tested)*.
 
 **Falling is a sweep.** Instead of jumping to the new position, the code
 checks every pixel row the feet cross this tick and stops at the first
@@ -379,7 +382,8 @@ for py in (self.y + SUB - 1).div_euclid(SUB)..=target.div_euclid(SUB) {
 
 | Value | Where | Current | Too low | Too high |
 |-------|-------|---------|---------|----------|
-| Hitbox columns | `HIT` | 2..10 (8 px) | Hangs off ledges by the staff | Harder to fit between enemies |
+| Hitbox columns | `HIT` | 2..10 (8 px) | Enemies brush past | Harder to fit between enemies |
+| Feet columns | `FEET` | 4..6 (2 px) | — | Stands on thin air at ledges; walks over pits |
 | Hitbox height | `H` | 16 px | — | — |
 | Start | `START` | (2, 24) | — | Must not overlap a platform *(tested)* |
 | Invulnerability | `INVULNERABLE` | 30 ticks (1 s) | Can lose two lives at once | Walk through enemies too long |
@@ -870,6 +874,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `enemies_never_leave_their_ground` | 1,000 ticks of patrol, feet always on a surface |
 | `door_opens_only_when_the_domain_is_free` | The door rule, lives carried over, victory in Ring Zero |
 | `pit_costs_a_life_and_returns_to_start` | Falling out of the screen |
+| `walking_into_a_pit_falls_and_ledges_need_the_feet` | Pits swallow a walking Wizard; no standing on a ledge's last pixel |
 | `fireballs_are_bounded_and_hit_points_count` | Pool of 2; an orc takes two hits |
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
 | `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
@@ -945,6 +950,7 @@ creatures), t = ticks (about 30 per s).
 | Jump speed | 52 | sub/t | `JUMP` | 5 |
 | Jump height | 20 | px | measured *(tested)* | 5 |
 | Hitbox | columns 2..10, 16 tall | px | `HIT`, `H` | 6 |
+| Feet | columns 4..6 | px | `FEET` | 6 |
 | Start / door | (2, 24) / (72, 32) | px | `START`, `DOOR` | 6, 15 |
 | Invulnerability | 30 | t | `INVULNERABLE` | 6, 10 |
 | Fall-out line | 44 | px | `VIEW_H` | 6 |
