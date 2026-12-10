@@ -23,7 +23,9 @@ pub const PALETTE: [(u8, u8, u8); 16] = [
 
 /// Hand-picked xterm-256 equivalents. Nearest-color matching turns the
 /// dark blues and greens gray; this keeps the hue first.
-pub const ANSI256: [u8; 16] = [233, 236, 24, 73, 22, 65, 94, 137, 180, 251, 223, 131, 172, 96, 240, 255];
+pub const ANSI256: [u8; 16] = [
+    233, 236, 24, 73, 22, 65, 94, 137, 180, 251, 223, 131, 172, 96, 240, 255,
+];
 
 /// 16-color ANSI equivalents for `--colors=16`.
 pub const ANSI16: [u8; 16] = [0, 4, 12, 6, 2, 10, 3, 11, 11, 7, 15, 1, 9, 5, 8, 15];

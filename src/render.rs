@@ -21,19 +21,32 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(w: usize, h: usize, fill: u8) -> Self {
-        Frame { w, h, px: vec![fill; w * h] }
+        Frame {
+            w,
+            h,
+            px: vec![fill; w * h],
+        }
     }
 
     /// Draws a sprite clipped to the frame; `flip` mirrors it.
     pub fn blit<const W: usize, const H: usize>(
-        &mut self, s: &Sprite<W, H>, x: i32, y: i32, flip: bool,
+        &mut self,
+        s: &Sprite<W, H>,
+        x: i32,
+        y: i32,
+        flip: bool,
     ) {
         for sy in 0..H {
             for sx in 0..W {
-                let Some(c) = s.pixel(sx, sy, flip) else { continue };
+                let Some(c) = s.pixel(sx, sy, flip) else {
+                    continue;
+                };
                 let (fx, fy) = (x + sx as i32, y + sy as i32);
-                if c != TRANSPARENT && fx >= 0 && fy >= 0
-                    && (fx as usize) < self.w && (fy as usize) < self.h
+                if c != TRANSPARENT
+                    && fx >= 0
+                    && fy >= 0
+                    && (fx as usize) < self.w
+                    && (fy as usize) < self.h
                 {
                     self.px[fy as usize * self.w + fx as usize] = c;
                 }
@@ -51,7 +64,8 @@ impl Frame {
     }
 
     pub fn get(&self, x: i32, y: i32) -> Option<u8> {
-        (x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h).then(|| self.at(x as usize, y as usize))
+        (x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h)
+            .then(|| self.at(x as usize, y as usize))
     }
 
     fn at(&self, x: usize, y: usize) -> u8 {
@@ -65,7 +79,11 @@ impl Frame {
             let mut last = (u8::MAX, u8::MAX);
             for x in 0..self.w {
                 let top = self.at(x, row);
-                let bot = if row + 1 < self.h { self.at(x, row + 1) } else { 0 };
+                let bot = if row + 1 < self.h {
+                    self.at(x, row + 1)
+                } else {
+                    0
+                };
                 match mode {
                     Mode::Ascii => out.push(ascii_cell(top, bot)),
                     _ => {
@@ -94,7 +112,11 @@ fn push_colors(out: &mut String, mode: Mode, fg: u8, bg: u8) {
     match mode {
         Mode::TrueColor => {
             let (a, b) = (PALETTE[fg as usize], PALETTE[bg as usize]);
-            let _ = write!(out, "\x1b[38;2;{};{};{};48;2;{};{};{}m", a.0, a.1, a.2, b.0, b.1, b.2);
+            let _ = write!(
+                out,
+                "\x1b[38;2;{};{};{};48;2;{};{};{}m",
+                a.0, a.1, a.2, b.0, b.1, b.2
+            );
         }
         Mode::Ansi256 => {
             let _ = write!(out, "\x1b[38;5;{};48;5;{}m", ansi256(fg), ansi256(bg));
@@ -102,7 +124,11 @@ fn push_colors(out: &mut String, mode: Mode, fg: u8, bg: u8) {
         Mode::Ansi16 => {
             let code = |c: u8, base: u8| {
                 let a = ANSI16[c as usize];
-                if a < 8 { base + a } else { base + 60 + a - 8 }
+                if a < 8 {
+                    base + a
+                } else {
+                    base + 60 + a - 8
+                }
             };
             let _ = write!(out, "\x1b[{};{}m", code(fg, 30), code(bg, 40));
         }

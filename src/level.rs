@@ -116,7 +116,10 @@ impl Domain {
         if col < 0 || row < 0 || row >= ROWS as i32 {
             return b' ';
         }
-        *self.map[row as usize].as_bytes().get(col as usize).unwrap_or(&b' ')
+        *self.map[row as usize]
+            .as_bytes()
+            .get(col as usize)
+            .unwrap_or(&b' ')
     }
 
     pub fn is_surface(&self, col: i32, row: i32) -> bool {
@@ -167,9 +170,21 @@ mod tests {
     fn maps_are_well_formed() {
         for d in &DOMAINS {
             assert!(d.map.iter().all(|r| r.len() == 10), "{}", d.name);
-            assert!(d.map.iter().flat_map(|r| r.bytes()).all(|b| b" #=".contains(&b)));
-            assert!(d.map[FLOOR_ROW as usize].bytes().all(|b| b != b'='), "{}", d.name);
-            assert!(d.map[..FLOOR_ROW as usize].iter().all(|r| !r.contains('#')), "{}", d.name);
+            assert!(d
+                .map
+                .iter()
+                .flat_map(|r| r.bytes())
+                .all(|b| b" #=".contains(&b)));
+            assert!(
+                d.map[FLOOR_ROW as usize].bytes().all(|b| b != b'='),
+                "{}",
+                d.name
+            );
+            assert!(
+                d.map[..FLOOR_ROW as usize].iter().all(|r| !r.contains('#')),
+                "{}",
+                d.name
+            );
         }
     }
 }

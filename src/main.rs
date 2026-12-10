@@ -1,5 +1,7 @@
 //! The Wizard of Tampico: five domains played in a text terminal.
 
+// Sprite grids keep one row per line, the way they are drawn.
+#[rustfmt::skip]
 mod art;
 mod assets;
 mod game;
@@ -11,6 +13,7 @@ mod term;
 // Beastie sprites stay outside the public tree until the copyright holder
 // grants permission. They only build with `cargo build --features beastie`.
 #[cfg(feature = "beastie")]
+#[rustfmt::skip]
 #[path = "../assets/beastie/beastie.rs"]
 mod beastie;
 
@@ -87,27 +90,54 @@ fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
     match d {
         0 => {
             for i in 0..8 {
-                f.rect(((t / 3 + i * 11) % 80) as i32, 27 + (i % 5) as i32 * 3, 3, 1, 3);
+                f.rect(
+                    ((t / 3 + i * 11) % 80) as i32,
+                    27 + (i % 5) as i32 * 3,
+                    3,
+                    1,
+                    3,
+                );
             }
-            let bat = if t / 4 % 2 == 0 { &BAT_0 } else { &BAT_1 };
+            let bat = if (t / 4).is_multiple_of(2) {
+                &BAT_0
+            } else {
+                &BAT_1
+            };
             f.blit(bat, (t % 88) as i32 - 7, 5 + wave(t, 2, 0, 3), false);
             f.blit(&CROC, 29 + wave(t, 4, 0, 5), 39 + wave(t, 5, 0, 1), false);
         }
         1 => {
             let a = &w.ambient;
-            let gull = if a.flap > 0 && t / 3 % 2 == 0 { &GULL_0 } else { &GULL_1 };
-            f.blit(gull, a.gull_x.div_euclid(ASUB), a.gull_y.div_euclid(ASUB), true);
+            let gull = if a.flap > 0 && (t / 3).is_multiple_of(2) {
+                &GULL_0
+            } else {
+                &GULL_1
+            };
+            f.blit(
+                gull,
+                a.gull_x.div_euclid(ASUB),
+                a.gull_y.div_euclid(ASUB),
+                true,
+            );
             let raccoon = match (a.rac_pause > 0, t / 6 % 2) {
                 (true, _) => &RACCOON_SIT,
                 (false, 0) => &RACCOON_0,
                 _ => &RACCOON_1,
             };
             f.blit(raccoon, a.rac_x.div_euclid(ASUB), 32, a.rac_dir > 0);
-            let crab = if a.crab_pause > 0 || t / 4 % 2 == 0 { &CRAB_0 } else { &CRAB_1 };
+            let crab = if a.crab_pause > 0 || (t / 4).is_multiple_of(2) {
+                &CRAB_0
+            } else {
+                &CRAB_1
+            };
             f.blit(crab, a.crab_x.div_euclid(ASUB), 36, false);
         }
         2 => {
-            let bat = if t / 4 % 2 == 0 { &BAT_0 } else { &BAT_1 };
+            let bat = if (t / 4).is_multiple_of(2) {
+                &BAT_0
+            } else {
+                &BAT_1
+            };
             f.blit(bat, (t % 70) as i32, 10 + wave(t, 2, 0, 3), false);
         }
         _ => {}
@@ -129,11 +159,19 @@ fn epilogue(w: &World) -> Frame {
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
     backdrop(&mut f, w, 0, &game::stars(0));
-    let bat = if (t / 3) % 2 == 0 { &BAT_1 } else { &BAT_0 };
+    let bat = if (t / 3).is_multiple_of(2) {
+        &BAT_1
+    } else {
+        &BAT_0
+    };
     f.blit(bat, 87 - (t % 100) as i32, 12 + wave(t, 3, 9, 4), true);
     for (offset, speed) in RACCOON_RUNS {
         let (x, y) = raccoon_run(t, offset, speed);
-        let legs = if (t / 2 + offset) % 2 == 0 { &RACCOON_0 } else { &RACCOON_1 };
+        let legs = if (t / 2 + offset).is_multiple_of(2) {
+            &RACCOON_0
+        } else {
+            &RACCOON_1
+        };
         f.blit(legs, x, y, true);
     }
     let (x, y) = EPILOGUE_WIZARD;
@@ -157,7 +195,11 @@ fn raccoon_run(t: u32, offset: u32, speed: u32) -> (i32, i32) {
         .map(|c| (center - (c * 8 + 4)).abs())
         .min()
         .unwrap_or(i32::MAX);
-    let hop = if gap < 10 { (100 - gap * gap) * 5 / 100 } else { 0 };
+    let hop = if gap < 10 {
+        (100 - gap * gap) * 5 / 100
+    } else {
+        0
+    };
     (x, 32 - hop)
 }
 
@@ -165,15 +207,37 @@ fn raccoon_run(t: u32, offset: u32, speed: u32) -> (i32, i32) {
 /// two flicker frames. Orange next to the ball, red further back, then
 /// gray smoke; the loose pixels alternate rows so the trail flickers.
 const TRAIL: [[(i32, i32, u8); 8]; 2] = [
-    [(1, 1, 12), (1, 0, 11), (2, 1, 12), (3, 1, 11), (3, 2, 11), (4, 1, 11), (5, 0, 14), (6, 1, 14)],
-    [(1, 1, 12), (1, 2, 11), (2, 1, 12), (3, 1, 11), (3, 0, 11), (4, 1, 11), (5, 2, 14), (7, 1, 14)],
+    [
+        (1, 1, 12),
+        (1, 0, 11),
+        (2, 1, 12),
+        (3, 1, 11),
+        (3, 2, 11),
+        (4, 1, 11),
+        (5, 0, 14),
+        (6, 1, 14),
+    ],
+    [
+        (1, 1, 12),
+        (1, 2, 11),
+        (2, 1, 12),
+        (3, 1, 11),
+        (3, 0, 11),
+        (4, 1, 11),
+        (5, 2, 14),
+        (7, 1, 14),
+    ],
 ];
 
 fn fireball(f: &mut Frame, b: &game::Fireball, t: u32) {
     let travelled = (b.x - b.origin).abs();
     for &(back, row, c) in &TRAIL[(t / 2 % 2) as usize] {
         if back <= travelled {
-            let x = if b.dir > 0 { b.x - back } else { b.x + 2 + back };
+            let x = if b.dir > 0 {
+                b.x - back
+            } else {
+                b.x + 2 + back
+            };
             f.rect(x, b.y + row, 1, 1, c);
         }
     }
@@ -199,10 +263,15 @@ fn hud(w: &World) -> String {
         Status::GameOver => "GAME OVER  R restart",
     };
     let cauldrons = w.taken.iter().filter(|&&t| t).count();
-    format!("{} | HP {} | Cauldrons {cauldrons}/2 | {state}\x1b[K", w.domain().name, w.lives)
+    format!(
+        "{} | HP {} | Cauldrons {cauldrons}/2 | {state}\x1b[K",
+        w.domain().name,
+        w.lives
+    )
 }
 
-const USAGE: &str = "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
+const USAGE: &str =
+    "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
 needs a terminal of at least 80x23";
 
 struct Options {
@@ -214,7 +283,11 @@ struct Options {
 /// Color mode comes from an explicit argument, otherwise from `COLORTERM`
 /// (an environment variable; the terminal itself is never queried).
 fn options(args: &[String]) -> Result<Options, String> {
-    let mut o = Options { mode: Mode::Ansi256, domain: 0, frame: false };
+    let mut o = Options {
+        mode: Mode::Ansi256,
+        domain: 0,
+        frame: false,
+    };
     let mut mode = None;
     for a in args {
         match a.as_str() {
@@ -223,7 +296,10 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--colors=16" => mode = Some(Mode::Ansi16),
             "--ascii" => mode = Some(Mode::Ascii),
             "--frame" => o.frame = true,
-            _ => match a.strip_prefix("--domain=").and_then(|n| n.parse::<usize>().ok()) {
+            _ => match a
+                .strip_prefix("--domain=")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
                 Some(n @ 1..=5) => o.domain = n - 1,
                 _ => return Err(format!("unknown argument: {a}")),
             },
@@ -271,7 +347,7 @@ fn play(mut world: World, mode: Mode) -> io::Result<()> {
     if let Some((cols, rows)) = term::size() {
         if cols < 80 || rows < 23 {
             let msg = format!("needs a terminal of at least 80x23 (this one is {cols}x{rows})");
-            return Err(io::Error::new(io::ErrorKind::Other, msg));
+            return Err(io::Error::other(msg));
         }
     }
     let _raw = term::RawMode::enter()?;
@@ -289,7 +365,11 @@ fn play(mut world: World, mode: Mode) -> io::Result<()> {
             continue;
         }
         // After a long stall (Ctrl-Z, slow link) do not replay missed ticks.
-        next = if now - next > TICK * 4 { now + TICK } else { next + TICK };
+        next = if now - next > TICK * 4 {
+            now + TICK
+        } else {
+            next + TICK
+        };
         world.tick();
         let mut buf = String::from("\x1b[H");
         buf.push_str(&scene(&world).to_ansi(mode));
@@ -305,7 +385,10 @@ mod tests {
     use crate::sprites::Sprite;
 
     fn valid<const W: usize, const H: usize>(s: &Sprite<W, H>) -> bool {
-        s.pixels.iter().flatten().all(|&c| c < 16 || c == crate::sprites::TRANSPARENT)
+        s.pixels
+            .iter()
+            .flatten()
+            .all(|&c| c < 16 || c == crate::sprites::TRANSPARENT)
             && s.pixels.iter().flatten().any(|&c| c < 16)
     }
 
@@ -314,7 +397,9 @@ mod tests {
         assert!(valid(&WIZARD_IDLE) && valid(&WIZARD_STRIDE) && valid(&GOBLIN) && valid(&ORC));
         assert!(valid(&BOSS) && valid(&CAULDRON) && valid(&DOOR_ART) && valid(&COMPANION));
         assert!(valid(&FIREBALL_0) && valid(&FIREBALL_1) && valid(&FIREBALL_2));
-        assert!(BACKGROUNDS.iter().all(|b| b.pixels.iter().flatten().all(|&c| c < 16)));
+        assert!(BACKGROUNDS
+            .iter()
+            .all(|b| b.pixels.iter().flatten().all(|&c| c < 16)));
     }
 
     #[test]
@@ -336,9 +421,16 @@ mod tests {
         let mut w = World::new(0);
         w.press(Input::Fire);
         w.tick();
-        let b = *w.fireballs.iter().find(|b| b.ttl > 0).expect("a fireball should be flying");
+        let b = *w
+            .fireballs
+            .iter()
+            .find(|b| b.ttl > 0)
+            .expect("a fireball should be flying");
         let center = scene(&w).get(b.x + 1, b.y + 1).unwrap();
-        assert!([10, 11, 12, 15].contains(&center), "center pixel was {center}");
+        assert!(
+            [10, 11, 12, 15].contains(&center),
+            "center pixel was {center}"
+        );
     }
 
     #[test]
@@ -346,10 +438,17 @@ mod tests {
         let mut w = World::new(0); // Laguna: open water ahead of the start
         w.press(Input::Fire);
         (0..4).for_each(|_| w.tick());
-        let b = *w.fireballs.iter().find(|b| b.ttl > 0).expect("a fireball should be flying");
+        let b = *w
+            .fireballs
+            .iter()
+            .find(|b| b.ttl > 0)
+            .expect("a fireball should be flying");
         let f = scene(&w);
         let fire = |x: i32| (0..3).any(|r| matches!(f.get(x, b.y + r), Some(11 | 12)));
-        assert!(fire(b.x - 1) && fire(b.x - 3), "trail right behind the ball");
+        assert!(
+            fire(b.x - 1) && fire(b.x - 3),
+            "trail right behind the ball"
+        );
         assert!(!fire(b.origin - 1), "nothing behind the hand");
     }
 
@@ -371,9 +470,15 @@ mod tests {
         for _ in 0..100 {
             w.tick();
             let f = scene(&w);
-            seen += laguna.iter().filter(|s| f.get(s.x, s.y) == Some(15)).count();
+            seen += laguna
+                .iter()
+                .filter(|s| f.get(s.x, s.y) == Some(15))
+                .count();
         }
-        assert!(seen > 0, "the stars over the Laguna twinkle in the epilogue");
+        assert!(
+            seen > 0,
+            "the stars over the Laguna twinkle in the epilogue"
+        );
     }
 
     #[test]
@@ -384,9 +489,16 @@ mod tests {
             w.tick();
             let f = scene(&w);
             // The door would put tan and brown at its frame and panel.
-            assert!(!matches!(f.get(DOOR.0, DOOR.1 + 4), Some(6 | 7)), "no door in the epilogue");
+            assert!(
+                !matches!(f.get(DOOR.0, DOOR.1 + 4), Some(6 | 7)),
+                "no door in the epilogue"
+            );
             let (cx, cy) = DOMAINS[0].cauldrons[0];
-            assert_ne!(f.get(cx + 2, cy + 2), CAULDRON.pixel(2, 2, false), "no cauldrons");
+            assert_ne!(
+                f.get(cx + 2, cy + 2),
+                CAULDRON.pixel(2, 2, false),
+                "no cauldrons"
+            );
         }
     }
 
@@ -396,7 +508,9 @@ mod tests {
             for (offset, speed) in RACCOON_RUNS {
                 let (x, y) = raccoon_run(t, offset, speed);
                 let feet = (x + 4..x + 8).collect::<Vec<_>>();
-                let over_gap = feet.iter().all(|&px| !DOMAINS[0].is_surface(px.div_euclid(8), 10));
+                let over_gap = feet
+                    .iter()
+                    .all(|&px| !DOMAINS[0].is_surface(px.div_euclid(8), 10));
                 if over_gap && (0..VIEW_W).contains(&(x + 6)) {
                     assert!(y < 32, "t={t}: a raccoon over the water must be hopping");
                 }

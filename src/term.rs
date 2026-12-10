@@ -106,14 +106,22 @@ impl Drop for RawMode {
 
 /// Waits up to `timeout` for keys and returns the actions read.
 pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
-    let mut fd = PollFd { fd: 0, events: POLLIN, revents: 0 };
+    let mut fd = PollFd {
+        fd: 0,
+        events: POLLIN,
+        revents: 0,
+    };
     let ms = timeout.as_millis().min(1000) as i32;
     match unsafe { poll(&mut fd, 1, ms) } {
         0 => return Ok(Vec::new()),
         n if n < 0 => {
             let e = io::Error::last_os_error();
             // SIGWINCH and friends interrupt poll: not an error.
-            return if e.kind() == io::ErrorKind::Interrupted { Ok(Vec::new()) } else { Err(e) };
+            return if e.kind() == io::ErrorKind::Interrupted {
+                Ok(Vec::new())
+            } else {
+                Err(e)
+            };
         }
         _ => {}
     }
@@ -162,9 +170,26 @@ mod tests {
     #[test]
     fn parses_arrows_letters_and_quit() {
         let k = parse(b"\x1b[D\x1b[Cw \x1b");
-        assert_eq!(k, [Input::Left, Input::Right, Input::Jump, Input::Jump, Input::Quit]);
+        assert_eq!(
+            k,
+            [
+                Input::Left,
+                Input::Right,
+                Input::Jump,
+                Input::Jump,
+                Input::Quit
+            ]
+        );
         assert_eq!(parse(&[3]), [Input::Quit]);
         assert_eq!(parse(b"\x1b[B"), []); // down: no action
-        assert_eq!(parse(b"j1p5"), [Input::Fire, Input::Domain(0), Input::Pause, Input::Domain(4)]);
+        assert_eq!(
+            parse(b"j1p5"),
+            [
+                Input::Fire,
+                Input::Domain(0),
+                Input::Pause,
+                Input::Domain(4)
+            ]
+        );
     }
 }

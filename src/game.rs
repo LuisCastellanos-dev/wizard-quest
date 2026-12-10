@@ -85,7 +85,18 @@ pub struct Player {
 
 impl Player {
     pub fn new(px: i32, py: i32) -> Self {
-        Player { x: px * SUB, y: py * SUB, vy: 0, dir: 0, hold: 0, jump: false, air: 0, stride: 0, pose: 0, facing_left: false }
+        Player {
+            x: px * SUB,
+            y: py * SUB,
+            vy: 0,
+            dir: 0,
+            hold: 0,
+            jump: false,
+            air: 0,
+            stride: 0,
+            pose: 0,
+            facing_left: false,
+        }
     }
 
     /// Top-left corner of the sprite, in pixels.
@@ -95,7 +106,12 @@ impl Player {
 
     fn hitbox(&self) -> Rect {
         let (x, y) = self.pos();
-        Rect { x: x + HIT.0, y, w: HIT.1 - HIT.0, h: H }
+        Rect {
+            x: x + HIT.0,
+            y,
+            w: HIT.1 - HIT.0,
+            h: H,
+        }
     }
 
     fn supported_at(&self, lvl: &Domain, px: i32, feet: i32) -> bool {
@@ -114,7 +130,11 @@ impl Player {
             Input::Jump => return self.jump = true,
             _ => return,
         };
-        self.hold = if self.dir == d && self.hold > 0 { self.hold.max(HOLD_REPEAT) } else { HOLD_FIRST };
+        self.hold = if self.dir == d && self.hold > 0 {
+            self.hold.max(HOLD_REPEAT)
+        } else {
+            HOLD_FIRST
+        };
         self.dir = d;
         self.facing_left = d < 0;
     }
@@ -133,8 +153,16 @@ impl Player {
             self.air
         };
         self.air = if grounded && !self.jump { 0 } else { step };
-        self.stride = if grounded && step != 0 { self.stride + 1 } else { 0 };
-        self.pose = if !grounded { 1 } else { (self.stride as usize / STRIDE_FRAMES) % 2 };
+        self.stride = if grounded && step != 0 {
+            self.stride + 1
+        } else {
+            0
+        };
+        self.pose = if !grounded {
+            1
+        } else {
+            (self.stride as usize / STRIDE_FRAMES) % 2
+        };
         self.x = (self.x + step * WALK).clamp(0, (lvl.width() - HIT.1) * SUB);
         if self.jump && grounded {
             self.vy = -JUMP;
@@ -205,7 +233,12 @@ impl Enemy {
     }
     fn rect(&self) -> Rect {
         let (w, h) = self.kind.size();
-        Rect { x: self.x(), y: self.y, w, h }
+        Rect {
+            x: self.x(),
+            y: self.y,
+            w,
+            h,
+        }
     }
     /// Patrol: turn at the screen edge and where the front foot would leave
     /// the ground (ledge detection). Floating platforms do not block
@@ -246,8 +279,8 @@ pub fn rng(s: &mut u32) -> u32 {
 }
 
 const SINE32: [i32; 32] = [
-    0, 12, 24, 36, 45, 53, 59, 63, 64, 63, 59, 53, 45, 36, 24, 12, 0, -12, -24, -36, -45, -53, -59, -63,
-    -64, -63, -59, -53, -45, -36, -24, -12,
+    0, 12, 24, 36, 45, 53, 59, 63, 64, 63, 59, 53, 45, 36, 24, 12, 0, -12, -24, -36, -45, -53, -59,
+    -63, -64, -63, -59, -53, -45, -36, -24, -12,
 ];
 
 /// Smooth back-and-forth offset from -amp to amp pixels; one full cycle
@@ -272,7 +305,12 @@ pub fn stars(d: usize) -> [Star; STAR_COUNT] {
         let period = 24 + rng(&mut r) % 48;
         let x = (rng(&mut r) % 80) as i32;
         let y = (rng(&mut r) % 14) as i32;
-        *s = Star { x, y, period, phase: rng(&mut r) % period };
+        *s = Star {
+            x,
+            y,
+            period,
+            phase: rng(&mut r) % period,
+        };
     }
     sky
 }
@@ -323,7 +361,7 @@ impl Ambient {
         } else {
             *x = n;
         }
-        if rng(r) % 90 == 0 {
+        if rng(r).is_multiple_of(90) {
             *pause = 20 + (rng(r) % 30) as u8;
         }
     }
@@ -338,14 +376,30 @@ impl Ambient {
             self.gull_y -= ASUB / 6;
         } else {
             self.gull_y += ASUB / 12;
-            if rng(&mut self.rng) % 60 == 0 {
+            if rng(&mut self.rng).is_multiple_of(60) {
                 self.flap = 18;
             }
         }
         self.gull_y = self.gull_y.clamp(5 * ASUB, 15 * ASUB);
         let r = &mut self.rng;
-        Self::walk(&mut self.crab_x, &mut self.crab_dir, &mut self.crab_pause, 4, 16, ASUB / 2, r);
-        Self::walk(&mut self.rac_x, &mut self.rac_dir, &mut self.rac_pause, 18, 24, ASUB / 4, r);
+        Self::walk(
+            &mut self.crab_x,
+            &mut self.crab_dir,
+            &mut self.crab_pause,
+            4,
+            16,
+            ASUB / 2,
+            r,
+        );
+        Self::walk(
+            &mut self.rac_x,
+            &mut self.rac_dir,
+            &mut self.rac_pause,
+            18,
+            24,
+            ASUB / 4,
+            r,
+        );
     }
 }
 
@@ -373,7 +427,13 @@ impl World {
             enemies: DOMAINS[d]
                 .enemies
                 .iter()
-                .map(|&(kind, x, y)| Enemy { kind, x: x * SUB, y, dir: -1, hp: kind.hp() })
+                .map(|&(kind, x, y)| Enemy {
+                    kind,
+                    x: x * SUB,
+                    y,
+                    dir: -1,
+                    hp: kind.hp(),
+                })
                 .collect(),
             fireballs: [Fireball::default(); FIRE_POOL],
             taken: [false; 2],
@@ -417,7 +477,13 @@ impl World {
         let dir = if self.player.facing_left { -1 } else { 1 };
         if let Some(f) = self.fireballs.iter_mut().find(|f| f.ttl == 0) {
             let fx = if dir > 0 { x + 12 } else { x - 3 };
-            *f = Fireball { x: fx, y: y + 8, dir, ttl: FIRE_TTL, origin: fx };
+            *f = Fireball {
+                x: fx,
+                y: y + 8,
+                dir,
+                ttl: FIRE_TTL,
+                origin: fx,
+            };
             self.cooldown = FIRE_COOLDOWN;
         }
     }
@@ -475,8 +541,17 @@ impl World {
                     f.ttl = 0;
                     break;
                 }
-                let r = Rect { x: f.x, y: f.y, w: 3, h: 3 };
-                if let Some(e) = self.enemies.iter_mut().find(|e| e.hp > 0 && e.rect().hits(&r)) {
+                let r = Rect {
+                    x: f.x,
+                    y: f.y,
+                    w: 3,
+                    h: 3,
+                };
+                if let Some(e) = self
+                    .enemies
+                    .iter_mut()
+                    .find(|e| e.hp > 0 && e.rect().hits(&r))
+                {
                     e.hp -= 1;
                     f.ttl = 0;
                     break;
@@ -492,7 +567,15 @@ impl World {
 
         // The door opens only when its domain is free.
         let free = self.taken.iter().all(|&t| t) && self.enemies.iter().all(|e| e.hp == 0);
-        if free && (Rect { x: DOOR.0, y: DOOR.1, w: 8, h: 8 }).hits(&body) {
+        if free
+            && (Rect {
+                x: DOOR.0,
+                y: DOOR.1,
+                w: 8,
+                h: 8,
+            })
+            .hits(&body)
+        {
             if self.d + 1 == DOMAINS.len() {
                 self.status = Status::Won;
             } else {
@@ -530,8 +613,16 @@ mod tests {
     #[test]
     fn start_is_clear_and_on_the_floor() {
         for d in &DOMAINS {
-            assert!(!d.blocks(START.0 + HIT.0, START.1, HIT.1 - HIT.0, H), "{}", d.name);
-            assert!(d.supported(START.0 + FEET.0, START.0 + FEET.1, START.1 + H), "{}", d.name);
+            assert!(
+                !d.blocks(START.0 + HIT.0, START.1, HIT.1 - HIT.0, H),
+                "{}",
+                d.name
+            );
+            assert!(
+                d.supported(START.0 + FEET.0, START.0 + FEET.1, START.1 + H),
+                "{}",
+                d.name
+            );
         }
     }
 
@@ -559,7 +650,12 @@ mod tests {
                 for e in &mut w.enemies {
                     e.patrol(&DOMAINS[d]);
                     let (wd, h) = e.kind.size();
-                    assert!(DOMAINS[d].supported(e.x(), e.x() + wd, e.y + h), "{} {:?}", DOMAINS[d].name, e.kind);
+                    assert!(
+                        DOMAINS[d].supported(e.x(), e.x() + wd, e.y + h),
+                        "{} {:?}",
+                        DOMAINS[d].name,
+                        e.kind
+                    );
                 }
             }
             assert_eq!(w.enemies.iter().map(|e| e.y).collect::<Vec<_>>(), start);
@@ -608,7 +704,10 @@ mod tests {
             most = most.max(w.fireballs.iter().filter(|f| f.ttl > 0).count());
         }
         assert!(most <= FIRE_POOL);
-        assert!(w.enemies.iter().all(|e| e.hp == 0), "both enemies fall to fireballs");
+        assert!(
+            w.enemies.iter().all(|e| e.hp == 0),
+            "both enemies fall to fireballs"
+        );
     }
 
     #[test]
@@ -629,14 +728,21 @@ mod tests {
             w.press(Input::Right);
             w.tick();
         }
-        assert_eq!(w.lives, START_LIVES - 1, "a one-cell pit swallows the Wizard");
+        assert_eq!(
+            w.lives,
+            START_LIVES - 1,
+            "a one-cell pit swallows the Wizard"
+        );
         // Hanging Pass: the platform at x 16..31 cannot hold him by its last pixel.
         let mut w = World::new(3);
         w.player = Player::new(28, 12);
         w.tick();
         assert!(!w.player.grounded(&DOMAINS[3]));
         w.player = Player::new(26, 12);
-        assert!(w.player.grounded(&DOMAINS[3]), "feet over the platform: standing");
+        assert!(
+            w.player.grounded(&DOMAINS[3]),
+            "feet over the platform: standing"
+        );
     }
 
     #[test]
@@ -646,7 +752,10 @@ mod tests {
         w.player = Player::new(52, 24);
         w.press(Input::Fire);
         (0..10).for_each(|_| w.tick());
-        assert_eq!(w.enemies[0].hp, 1, "the fireball crosses the platform and hits");
+        assert_eq!(
+            w.enemies[0].hp, 1,
+            "the fireball crosses the platform and hits"
+        );
     }
 
     #[test]
@@ -682,22 +791,28 @@ mod tests {
     fn every_enemy_can_be_hit_from_the_floor() {
         for (d, dom) in DOMAINS.iter().enumerate() {
             for target in 0..dom.enemies.len() {
-                let hit = (0..=VIEW_W - HIT.1).filter(|&x| dom.supported(x + FEET.0, x + FEET.1, 40)).any(|x| {
-                    let mut w = World::new(d);
-                    w.enemies[target].hp = 99;
-                    for _ in 0..300 {
-                        w.lives = START_LIVES;
-                        w.player = Player::new(x, 24);
-                        w.player.facing_left = w.enemies[target].x() < x;
-                        w.press(Input::Fire);
-                        w.tick();
-                        if w.enemies[target].hp < 99 {
-                            return true;
+                let hit = (0..=VIEW_W - HIT.1)
+                    .filter(|&x| dom.supported(x + FEET.0, x + FEET.1, 40))
+                    .any(|x| {
+                        let mut w = World::new(d);
+                        w.enemies[target].hp = 99;
+                        for _ in 0..300 {
+                            w.lives = START_LIVES;
+                            w.player = Player::new(x, 24);
+                            w.player.facing_left = w.enemies[target].x() < x;
+                            w.press(Input::Fire);
+                            w.tick();
+                            if w.enemies[target].hp < 99 {
+                                return true;
+                            }
                         }
-                    }
-                    false
-                });
-                assert!(hit, "{}: {:?} cannot be hit", dom.name, dom.enemies[target].0);
+                        false
+                    });
+                assert!(
+                    hit,
+                    "{}: {:?} cannot be hit",
+                    dom.name, dom.enemies[target].0
+                );
             }
         }
     }
