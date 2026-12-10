@@ -672,6 +672,7 @@ columns in reverse to face left. One drawing, two directions.
 | Fireball | 3 | 3 ticks | Always |
 | Fireball trail | 2 | 2 ticks | Never longer than the distance flown |
 | Lagoon water lines | moving | 1 px every 3 ticks | Laguna only |
+| Epilogue raccoons | 2 | 2 ticks | Running; they hop the gaps in the boardwalk |
 
 The Wizard's legs follow **distance**, not time, so they never slide:
 standing still always shows the standing pose.
@@ -777,7 +778,7 @@ average: N = 30 → once a second, N = 90 → every 3 s.
 | After losing a life | Blink and invulnerability for 30 ticks |
 | To finish a domain | Collect both cauldrons, defeat every enemy, then touch the door at (72, 32) *(tested)* |
 | Next domain | Starts fresh but keeps the lives left *(tested)* |
-| Last domain | Winning wakes the stars and the freed companion floats beside the Wizard, away from the door |
+| Last domain | Winning opens the epilogue (section 16) |
 | Game over | 0 lives; `r` restarts the domain |
 
 | Value | Where | Current |
@@ -835,7 +836,13 @@ palette gray; the tables keep the hue first.
 6. Enemies
 7. Fireballs
 8. Wizard (blinking if invulnerable)
-9. Companion (after winning)
+
+After the last door the game shows the **epilogue** instead (`epilogue()`):
+the Laguna again, its stars twinkling, the crocodile and a second bat, two
+raccoons racing along the boardwalk at different speeds (1 and 1.5
+px/tick) and hopping each gap up to 5 px high, and the Wizard on the
+middle boardwalk with the freed companion floating beside him. There is
+no door, no cauldron and no enemy. `R` plays again from domain 1.
 
 ---
 
@@ -883,7 +890,9 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
 | `fireballs_fly_under_the_bridge` | Low platforms do not block a cast |
 | `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
-| `ring_zero_stars_are_frozen_until_victory` | The ending made visible: frozen stars, then twinkling as the clock keeps running after victory |
+| `ring_zero_stars_are_frozen_until_victory` | The ending made visible: frozen stars in Ring Zero, then the Laguna's stars twinkling in the epilogue |
+| `epilogue_is_the_laguna_without_door_or_cauldrons` | The epilogue scene |
+| `raccoons_hop_the_gaps_and_run_on_the_boardwalk` | A raccoon over the water is always hopping |
 | `sky_is_deterministic` | Same domain, same stars |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
 | `walking_alternates_poses` | Legs move while walking, stand still otherwise |

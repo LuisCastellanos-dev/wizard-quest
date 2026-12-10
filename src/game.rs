@@ -397,6 +397,7 @@ impl World {
 
     pub fn press(&mut self, k: Input) {
         match (k, self.status) {
+            (Input::Restart, Status::Won) => *self = World::new(0), // play again from the start
             (Input::Restart, _) => *self = World::new(self.d),
             (Input::Domain(d), _) if d < DOMAINS.len() => *self = World::new(d),
             (Input::Pause, Status::Playing) => self.status = Status::Paused,

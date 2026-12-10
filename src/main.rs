@@ -16,6 +16,7 @@ mod beastie;
 
 use art::*;
 use game::{wave, Input, Status, World, ASUB, DOOR, VIEW_H, VIEW_W};
+use level::DOMAINS;
 use render::{Frame, Mode};
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
@@ -25,18 +26,51 @@ const TICK: Duration = Duration::from_millis(33); // ~30 ticks/s
 /// Draw order: background, stars, domain extras, platforms, cauldrons and
 /// door, enemies, fireballs, Wizard, companion.
 fn scene(w: &World) -> Frame {
+    if w.status == Status::Won {
+        return epilogue(w);
+    }
     let dom = w.domain();
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
-    f.blit(&BACKGROUNDS[w.d], 0, 0, false);
+    backdrop(&mut f, w, w.d, &w.sky);
+    for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
+        if !w.taken[i] {
+            f.blit(&CAULDRON, x, y, false);
+        }
+    }
+    f.blit(&DOOR_ART, DOOR.0, DOOR.1, false);
+    for e in w.enemies.iter().filter(|e| e.hp > 0) {
+        let flip = e.dir < 0;
+        match e.kind {
+            game::Kind::Goblin => f.blit(&GOBLIN, e.x(), e.y, flip),
+            game::Kind::Orc => f.blit(&ORC, e.x(), e.y, flip),
+            game::Kind::Boss => f.blit(&BOSS, e.x(), e.y, flip),
+        }
+    }
+    for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
+        fireball(&mut f, b, t);
+    }
+    if w.player_visible() {
+        let (x, y) = w.player.pos();
+        let sprite = [&WIZARD_IDLE, &WIZARD_STRIDE][w.player.pose];
+        f.blit(sprite, x, y, w.player.facing_left);
+    }
+    f
+}
+
+/// Everything that is scenery: background, stars, the domain's living
+/// world and its platforms. Shared by play and the epilogue.
+fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
+    let t = w.t;
+    f.blit(&BACKGROUNDS[d], 0, 0, false);
 
     // Stars only on bare night sky (index 0). None in the cave; frozen gray
     // over Ring Zero until the daemon is free.
-    if w.d != 2 {
-        for s in &w.sky {
+    if d != 2 {
+        for s in sky {
             if f.get(s.x, s.y) == Some(0) {
                 let phase = t.wrapping_add(s.phase) % s.period;
-                let c = if w.d == 4 && w.status != Status::Won {
+                let c = if d == 4 && w.status != Status::Won {
                     14
                 } else if phase < 2 {
                     15
@@ -50,7 +84,7 @@ fn scene(w: &World) -> Frame {
         }
     }
 
-    match w.d {
+    match d {
         0 => {
             for i in 0..8 {
                 f.rect(((t / 3 + i * 11) % 80) as i32, 27 + (i % 5) as i32 * 3, 3, 1, 3);
@@ -81,41 +115,50 @@ fn scene(w: &World) -> Frame {
 
     // Platforms: wood by the water and on the bridge, stone elsewhere,
     // with a one-pixel highlight on top.
-    let (body, top) = if w.d == 0 || w.d == 3 { (6, 7) } else { (14, 9) };
-    for (x, y) in dom.surfaces() {
+    let (body, top) = if d == 0 || d == 3 { (6, 7) } else { (14, 9) };
+    for (x, y) in DOMAINS[d].surfaces() {
         f.rect(x, y, 8, 4, body);
         f.rect(x, y, 8, 1, top);
     }
+}
 
-    for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
-        if !w.taken[i] {
-            f.blit(&CAULDRON, x, y, false);
-        }
+/// Epilogue: back at Laguna del Carpintero. The stars twinkle again, the
+/// crocodile drifts, two bats cross, two raccoons race along the boardwalk
+/// hopping the gaps, and the freed companion floats beside the Wizard.
+fn epilogue(w: &World) -> Frame {
+    let t = w.t;
+    let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
+    backdrop(&mut f, w, 0, &game::stars(0));
+    let bat = if (t / 3) % 2 == 0 { &BAT_1 } else { &BAT_0 };
+    f.blit(bat, 87 - (t % 100) as i32, 12 + wave(t, 3, 9, 4), true);
+    for (offset, speed) in RACCOON_RUNS {
+        let (x, y) = raccoon_run(t, offset, speed);
+        let legs = if (t / 2 + offset) % 2 == 0 { &RACCOON_0 } else { &RACCOON_1 };
+        f.blit(legs, x, y, true);
     }
-    f.blit(&DOOR_ART, DOOR.0, DOOR.1, false);
-    for e in w.enemies.iter().filter(|e| e.hp > 0) {
-        let flip = e.dir < 0;
-        match e.kind {
-            game::Kind::Goblin => f.blit(&GOBLIN, e.x(), e.y, flip),
-            game::Kind::Orc => f.blit(&ORC, e.x(), e.y, flip),
-            game::Kind::Boss => f.blit(&BOSS, e.x(), e.y, flip),
-        }
-    }
-    for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
-        fireball(&mut f, b, t);
-    }
-    if w.player_visible() {
-        let (x, y) = w.player.pos();
-        let sprite = [&WIZARD_IDLE, &WIZARD_STRIDE][w.player.pose];
-        f.blit(sprite, x, y, w.player.facing_left);
-    }
-    if w.status == Status::Won {
-        // The freed companion floats beside the Wizard, on the side away
-        // from the door, bobbing gently.
-        let (x, y) = w.player.pos();
-        companion(&mut f, x, y + wave(t, 3, 0, 2));
-    }
+    let (x, y) = EPILOGUE_WIZARD;
+    f.blit(&WIZARD_IDLE, x, y, false);
+    companion(&mut f, x, y + wave(t, 3, 0, 2));
     f
+}
+
+/// Raccoons of the epilogue: (start offset, speed in half pixels per tick).
+const RACCOON_RUNS: [(u32, u32); 2] = [(0, 2), (37, 3)];
+/// Where the Wizard stands in the epilogue: the middle boardwalk.
+const EPILOGUE_WIZARD: (i32, i32) = (36, 24);
+
+/// A raccoon runs left to right across the Laguna and wraps around. Over a
+/// gap in the boardwalk it hops: up to 5 px at the middle of the gap.
+fn raccoon_run(t: u32, offset: u32, speed: u32) -> (i32, i32) {
+    let x = ((t * speed / 2 + offset) % 110) as i32 - 14;
+    let center = x + 6;
+    let gap = (0..VIEW_W / 8)
+        .filter(|&c| !DOMAINS[0].is_surface(c, 10))
+        .map(|c| (center - (c * 8 + 4)).abs())
+        .min()
+        .unwrap_or(i32::MAX);
+    let hop = if gap < 10 { (100 - gap * gap) * 5 / 100 } else { 0 };
+    (x, 32 - hop)
 }
 
 /// Trail behind a fireball: (pixels behind the ball, row 0-2, color) for
@@ -152,7 +195,7 @@ fn hud(w: &World) -> String {
     let state = match w.status {
         Status::Playing => "\u{2190}\u{2192} \u{2191} J fire  Q quit",
         Status::Paused => "PAUSED  P resume",
-        Status::Won => "VICTORY  R replay",
+        Status::Won => return "Laguna del Carpintero | The stars are alive again. | R play again  Q quit\x1b[K".to_owned(),
         Status::GameOver => "GAME OVER  R restart",
     };
     let cauldrons = w.taken.iter().filter(|&&t| t).count();
@@ -324,10 +367,41 @@ mod tests {
         }
         assert_eq!(seen, 0, "no star twinkles while Ring Zero holds");
         w.status = Status::Won;
+        let laguna = game::stars(0);
         for _ in 0..100 {
             w.tick();
-            seen += lit(&w);
+            let f = scene(&w);
+            seen += laguna.iter().filter(|s| f.get(s.x, s.y) == Some(15)).count();
         }
-        assert!(seen > 0, "stars twinkle again after the victory");
+        assert!(seen > 0, "the stars over the Laguna twinkle in the epilogue");
+    }
+
+    #[test]
+    fn epilogue_is_the_laguna_without_door_or_cauldrons() {
+        let mut w = World::new(4);
+        w.status = Status::Won;
+        for _ in 0..200 {
+            w.tick();
+            let f = scene(&w);
+            // The door would put tan and brown at its frame and panel.
+            assert!(!matches!(f.get(DOOR.0, DOOR.1 + 4), Some(6 | 7)), "no door in the epilogue");
+            let (cx, cy) = DOMAINS[0].cauldrons[0];
+            assert_ne!(f.get(cx + 2, cy + 2), CAULDRON.pixel(2, 2, false), "no cauldrons");
+        }
+    }
+
+    #[test]
+    fn raccoons_hop_the_gaps_and_run_on_the_boardwalk() {
+        for t in 0..600 {
+            for (offset, speed) in RACCOON_RUNS {
+                let (x, y) = raccoon_run(t, offset, speed);
+                let feet = (x + 4..x + 8).collect::<Vec<_>>();
+                let over_gap = feet.iter().all(|&px| !DOMAINS[0].is_surface(px.div_euclid(8), 10));
+                if over_gap && (0..VIEW_W).contains(&(x + 6)) {
+                    assert!(y < 32, "t={t}: a raccoon over the water must be hopping");
+                }
+                assert!(y <= 32 && y >= 27);
+            }
+        }
     }
 }
