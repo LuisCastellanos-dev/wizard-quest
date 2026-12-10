@@ -529,7 +529,7 @@ ledges and at the screen edge, and hurt the Wizard on contact.
 |------|------|------------|-------|-------|
 | Goblin | 8 × 8 | 1 | 8 sub/tick (0.5 px/tick) | Zombie process |
 | Orc | 8 × 10 | 2 | 4 (0.25 px/tick) | Orphan process |
-| Boss | 12 × 12 | 5 | 4 (0.25 px/tick) | Kernel Panic |
+| Boss | 12 × 12 | 5 | 4 (0.25 px/tick) | Placeholder for The Proprietor (see ROADMAP.md) |
 
 ### How it works
 
@@ -614,11 +614,13 @@ Hanging Pass, which used to swallow every cast aimed under them *(tested)*.
 **Point blank:** the fireball appears 12 px ahead of the sprite. An
 enemy touching the Wizard can be behind that point; step back first.
 
-**Animation:** three 3×3 frames rotate red, orange and cream every 3
-ticks (**palette cycling**), mirrored when flying left so the bright core
-leads (`FIREBALL_0..2` in `src/art.rs`).
+**Animation:** three 3×3 frames rotate orange, cream and white every 3
+ticks (**palette cycling**), with a short tail behind a bright tip,
+mirrored when flying left so the tip leads (`FIREBALL_0..2` in
+`src/art.rs`). **No red:** red belongs to the enemy, so a cast never reads
+as one of the boss's shots *(tested)*.
 
-**Trail:** behind the ball, up to 7 px long: orange next to it, red
+**Trail:** behind the ball, up to 7 px long: orange next to it, cream
 further back, gray smoke at the end (`TRAIL` in `src/main.rs`). The
 loose pixels switch rows every 2 ticks, so the trail flickers. It only
 covers the distance already flown, so it never shows behind the hand.
@@ -820,7 +822,9 @@ buffer**), then turns it into terminal text.
 
 The 256- and 16-color tables (`ANSI256`, `ANSI16`) are **picked by
 hand**. Nearest-color matching turns the dark blues and greens of this
-palette gray; the tables keep the hue first.
+palette gray; the tables keep the hue first. The 16 ANSI colors have no
+orange: index 12 maps to bright yellow, not bright red, so the fireball
+stays apart from red enemies there too.
 
 5. **Other flags:** `--frame` prints one frame and exits (screenshots,
    reviews); `--domain=1..5` starts in a given domain.
@@ -888,6 +892,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `walking_into_a_pit_falls_and_ledges_need_the_feet` | Pits swallow a walking Wizard; no standing on a ledge's last pixel |
 | `fireballs_are_bounded_and_hit_points_count` | Pool of 2; an orc takes two hits |
 | `fireball_is_drawn_with_fire_colors` | The frames are drawn, in fire colors |
+| `fireball_has_no_red_and_its_own_silhouette` | No red in the fireball or its trail; fireball, Hex and Panic shots have different shapes |
 | `fireballs_fly_under_the_bridge` | Low platforms do not block a cast |
 | `fireball_leaves_a_trail_behind_it_only` | The trail follows the ball and never shows behind the hand |
 | `ring_zero_stars_are_frozen_until_victory` | The ending made visible: frozen stars in Ring Zero, then the Laguna's stars twinkling in the epilogue |

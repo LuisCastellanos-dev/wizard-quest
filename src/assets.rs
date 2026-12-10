@@ -27,5 +27,7 @@ pub const ANSI256: [u8; 16] = [
     233, 236, 24, 73, 22, 65, 94, 137, 180, 251, 223, 131, 172, 96, 240, 255,
 ];
 
-/// 16-color ANSI equivalents for `--colors=16`.
-pub const ANSI16: [u8; 16] = [0, 4, 12, 6, 2, 10, 3, 11, 11, 7, 15, 1, 9, 5, 8, 15];
+/// 16-color ANSI equivalents for `--colors=16`. There is no orange: index 12
+/// maps to bright yellow, not bright red, so the fireball never reads as
+/// the boss's red Panic shots.
+pub const ANSI16: [u8; 16] = [0, 4, 12, 6, 2, 10, 3, 11, 11, 7, 15, 1, 11, 5, 8, 15];

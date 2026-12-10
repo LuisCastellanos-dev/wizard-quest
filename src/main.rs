@@ -204,26 +204,26 @@ fn raccoon_run(t: u32, offset: u32, speed: u32) -> (i32, i32) {
 }
 
 /// Trail behind a fireball: (pixels behind the ball, row 0-2, color) for
-/// two flicker frames. Orange next to the ball, red further back, then
-/// gray smoke; the loose pixels alternate rows so the trail flickers.
+/// two flicker frames. Orange next to the ball, cream further back, then
+/// gray smoke; no red. The loose pixels alternate rows so it flickers.
 const TRAIL: [[(i32, i32, u8); 8]; 2] = [
     [
         (1, 1, 12),
-        (1, 0, 11),
+        (1, 0, 12),
         (2, 1, 12),
-        (3, 1, 11),
-        (3, 2, 11),
-        (4, 1, 11),
+        (3, 1, 10),
+        (3, 2, 10),
+        (4, 1, 10),
         (5, 0, 14),
         (6, 1, 14),
     ],
     [
         (1, 1, 12),
-        (1, 2, 11),
+        (1, 2, 12),
         (2, 1, 12),
-        (3, 1, 11),
-        (3, 0, 11),
-        (4, 1, 11),
+        (3, 1, 10),
+        (3, 0, 10),
+        (4, 1, 10),
         (5, 2, 14),
         (7, 1, 14),
     ],
@@ -397,9 +397,27 @@ mod tests {
         assert!(valid(&WIZARD_IDLE) && valid(&WIZARD_STRIDE) && valid(&GOBLIN) && valid(&ORC));
         assert!(valid(&BOSS) && valid(&CAULDRON) && valid(&DOOR_ART) && valid(&COMPANION));
         assert!(valid(&FIREBALL_0) && valid(&FIREBALL_1) && valid(&FIREBALL_2));
+        assert!(valid(&PROPRIETOR) && valid(&PROPRIETOR_CAST) && valid(&LOCKIN));
+        assert!(valid(&LOCKIN_CAST) && valid(&PANIC) && valid(&PANIC_CAST));
+        assert!(valid(&LOCK) && valid(&LOCK_BROKEN) && valid(&HEX_BOLT) && valid(&PANIC_BOLT));
+        assert!(valid(&WARD) && valid(&SHATTER));
         assert!(BACKGROUNDS
             .iter()
             .all(|b| b.pixels.iter().flatten().all(|&c| c < 16)));
+    }
+
+    /// Red belongs to the enemy: no red (index 11) in the fireball or its
+    /// trail, and the boss's shots differ from the fireball in shape.
+    #[test]
+    fn fireball_has_no_red_and_its_own_silhouette() {
+        for ball in [&FIREBALL_0, &FIREBALL_1, &FIREBALL_2] {
+            assert!(ball.pixels.iter().flatten().all(|&c| c != 11));
+        }
+        assert!(TRAIL.iter().flatten().all(|&(_, _, c)| c != 11));
+        let shape = |s: &crate::sprites::Sprite<3, 3>| s.pixels.map(|r| r.map(|c| c < 16));
+        assert_ne!(shape(&FIREBALL_0), shape(&HEX_BOLT));
+        assert_ne!(shape(&FIREBALL_0), shape(&PANIC_BOLT));
+        assert_ne!(shape(&HEX_BOLT), shape(&PANIC_BOLT));
     }
 
     #[test]
@@ -427,10 +445,7 @@ mod tests {
             .find(|b| b.ttl > 0)
             .expect("a fireball should be flying");
         let center = scene(&w).get(b.x + 1, b.y + 1).unwrap();
-        assert!(
-            [10, 11, 12, 15].contains(&center),
-            "center pixel was {center}"
-        );
+        assert!([10, 12, 15].contains(&center), "center pixel was {center}");
     }
 
     #[test]
@@ -444,7 +459,7 @@ mod tests {
             .find(|b| b.ttl > 0)
             .expect("a fireball should be flying");
         let f = scene(&w);
-        let fire = |x: i32| (0..3).any(|r| matches!(f.get(x, b.y + r), Some(11 | 12)));
+        let fire = |x: i32| (0..3).any(|r| matches!(f.get(x, b.y + r), Some(10 | 12)));
         assert!(
             fire(b.x - 1) && fire(b.x - 3),
             "trail right behind the ball"
