@@ -4,9 +4,9 @@ A small 8-bit style platformer that runs in a text terminal, written in
 Rust with no dependencies beyond the standard library. It is a side
 project made for fun, with FreeBSD as the main target.
 
-Over the Gulf of Mexico every star is a process, and Kernel Panic has
-frozen them. The Wizard crosses five domains of southern Tamaulipas to
-win back the stolen starlight and free the daemon. The story is in
+Over the Gulf of Mexico every star is a process, and The Proprietor, Lord
+of the Closed Source, has frozen them. The Wizard crosses five domains of
+southern Tamaulipas to win back the stolen starlight and free the daemon. The story is in
 [docs/LORE.md](docs/LORE.md).
 
 **Status:** all five domains are playable: Laguna del Carpintero, Playa
