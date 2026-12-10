@@ -50,6 +50,7 @@ through the door. Lives carry over to the next domain.
 | `src/render.rs` | Framebuffer and ANSI output with half blocks (`▀`) |
 | `src/term.rs` | Raw terminal mode through a few direct libc calls |
 | `docs/DESIGN.md` | How everything moves, collides and renders, with every tuning value |
+| `docs/ROADMAP.md` | The final boss, The Proprietor: what is decided, what is pending, integration steps |
 | `tools/` | `png2sprite.py` and palette files for pixel editors |
 | `assets/beastie/` | Beastie sprites, built only with `--features beastie` |
 

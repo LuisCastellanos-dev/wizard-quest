@@ -1,0 +1,75 @@
+# Roadmap: The Proprietor, the final boss
+
+How the final boss, designed and tested in a separate review arena, comes
+into this game. The story is in [LORE.md](LORE.md); the rules of
+everything already in the game are in [DESIGN.md](DESIGN.md).
+
+**One production line.** This repository is the only source of truth.
+The review arena (`the-proprietor-boss` 0.1.1) is a laboratory: its
+art, rules and tests are ported here, never its terminal code, its
+`Game` type or its physics constants. Where the two differ, this code
+wins and the boss is adapted to it.
+
+## What the boss is
+
+The Proprietor, Lord of the Closed Source, waits at the end of domain V
+in three phases of one character:
+
+| Phase | Boss HP | Attack every / warning (ticks) | What happens |
+|---|---|---|---|
+| Access Denied | 8–6 | 76 / 18 | A shield that only falls after three locks are broken; shots in alternating lanes |
+| Vendor Lock-In | 5–3 | 60 / 16 | Goblins and orcs join; the support platforms vanish for 24 ticks after a warning |
+| Kernel Panic | 2–1 | 42 / 12 | Two staggered shots in the same lane; decorative glitches in dark gray |
+
+Lanes are at y = 34 (jump over it) and y = 18 (stay on the ground). With
+this game's 20 px jump and 16 px hitbox both are avoidable. Phase changes
+clear hostile shots and minions and restore the platforms.
+
+## Decided
+
+| Topic | Decision |
+|---|---|
+| Lives | Carried over from domain IV, never refilled; the arena's 5 HP stay in the laboratory |
+| Victory in V | Defeating the boss opens the epilogue; no door or cauldrons after the fight |
+| Epilogue | Done: back at the Laguna, stars twinkling, raccoons and bats, the companion beside the Wizard |
+| New skills | Open Ward (K) blocks damage for a short time; Free Passage (X) is a short dash with no invulnerability. Taught in a safe vestibule before the arena |
+| Projectiles | Fireball warm with no red; Hex purple and red; Panic red with a dark center; three different silhouettes |
+| Shield hit | A 6-tick white flash; the shot is spent and the boss loses nothing |
+| Platforms | One rule for the whole game: shots pass through platforms (already true since the Hanging Pass fix) |
+| Standing | Support comes from the middle of the feet, as in the rest of the game (the arena used the full hitbox and the Wizard could not drop through an 8 px gap) |
+| Wizard | The red Wizard of this game (the arena still draws the old blue one, which vanished against the water in 16 colors) |
+
+## Pending decisions
+
+| # | Question | Proposal |
+|---|---|---|
+| D1 | Where is the checkpoint? | At the arena door: the vestibule is harmless, repeating it only costs time |
+| D2 | Lives on retry | The lives you entered with; playtest with 1, 2 and 3 before changing it |
+| D3 | 16-color mapping of orange (index 12) | Bright yellow instead of bright red, so the fireball never reads as Panic |
+| D4 | Formatting | A separate `cargo fmt` commit first, then `cargo fmt --check` in CI |
+| D5 | Fireball colors | Ball frames in orange, cream and white; trail orange to cream to gray |
+| D6 | Shape of domain V | Two screens: V-a vestibule (Ring Zero backdrop, no enemies) and V-b arena. Today's Ring Zero orc, walking boss, cauldrons and door go away |
+
+## Integration steps
+
+One commit per step, each with its own gate.
+
+| Step | Change | Gate |
+|---|---|---|
+| A | `#[rustfmt::skip]` on the private `beastie` module (rustfmt cannot read a git-ignored file), `cargo fmt`, the 7 clippy warnings, `fmt --check` in CI | Tests green; fmt and clippy clean |
+| B | Lore 0.1.1 replaces `LORE.md` | — |
+| C | D3 and D5 | Fireball tests adapted to the new colors |
+| D | Boss art: three forms and cast poses, locks whole and broken, Hex, Panic, ward, shatter, as `Sprite<W, H>` | `art_is_valid` covers them |
+| E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` |
+| F | Domain V-a and V-b, K and X, checkpoint; title screen (`--skip-title`) | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports |
+| G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code |
+
+Then: a full run I–V entering the arena with 1, 2 and 3 lives, on Linux,
+FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
+
+## Review record
+
+The arena 0.1.1 package (SHA-256 `2d8415b46ccd4e793aa7f08cd217c334f4db492421c402a9b8fa48fb215aecca`)
+passes its 16 tests on Linux Mint with rustc 1.96.0, before and after the
+gray-glitch patch. A full fight was won on Mint; that run found the blue
+Wizard and the gap problem listed above.
