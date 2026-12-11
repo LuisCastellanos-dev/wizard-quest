@@ -77,7 +77,7 @@ FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
 |---|---|
 | The Great Wizard's Quest | Title and Laguna del Carpintero (done) |
 | Cauldron Chaos | Short cue when a cauldron is taken |
-| Spectral Mischief | Forgotten Caverns |
+| Spectral Mischief | Forgotten Caverns (done) |
 | The Last Spell | The arena of The Proprietor |
 | The Daemon Is Free! | The epilogue |
 

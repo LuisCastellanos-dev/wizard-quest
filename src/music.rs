@@ -24,6 +24,8 @@ pub struct Voice {
 }
 
 pub struct Song {
+    /// Short name for `--song=`.
+    pub id: &'static str,
     pub name: &'static str,
     pub bpm: u32,
     pub voices: &'static [Voice],
@@ -186,7 +188,7 @@ pub fn wav(samples: &[u8]) -> Vec<u8> {
 // ---------------------------------------------------------------- Songs
 
 /// Every song, for the budget check.
-pub const SONGS: [&Song; 1] = [&THEME];
+pub const SONGS: [&Song; 2] = [&THEME, &CAVERNS];
 
 // The budget is checked when the game is compiled: a soundtrack over
 // 16 KiB does not build.
@@ -202,6 +204,7 @@ const _: () = {
 /// The Great Wizard's Quest: title and Laguna del Carpintero. Original
 /// chiptune in C Dorian, 144 BPM, eight bars that loop.
 pub const THEME: Song = Song {
+    id: "theme",
     name: "The Great Wizard's Quest",
     bpm: 144,
     voices: &[
@@ -262,6 +265,90 @@ const THEME_BASS: &[u8] = &[
     0x37, 2, 0x37, 2, 0x3E, 2, 0x37, 2, 0x43, 2, 0x37, 2, 0x3E, 2, 0x37, 2, // G: G3 G3 D4 G3 G4 G3 D4 G3
 ];
 
+/// Spectral Mischief: the Forgotten Caverns. Original chiptune in
+/// D minor, 100 BPM, eight bars that loop. A thin lead with chromatic
+/// steps, its own echo three sixteenths behind, a tiptoeing bass and
+/// water dripping from the roof.
+pub const CAVERNS: Song = Song {
+    id: "caverns",
+    name: "Spectral Mischief",
+    bpm: 100,
+    voices: &[
+        Voice {
+            wave: Wave::Pulse { duty: 1 },
+            volume: 36,
+            notes: CAVERNS_LEAD,
+        },
+        Voice {
+            wave: Wave::Pulse { duty: 2 },
+            volume: 14,
+            notes: CAVERNS_ECHO,
+        },
+        Voice {
+            wave: Wave::Triangle,
+            volume: 44,
+            notes: CAVERNS_BASS,
+        },
+        Voice {
+            wave: Wave::Pulse { duty: 4 },
+            volume: 10,
+            notes: CAVERNS_DRIPS,
+        },
+    ],
+};
+
+/// Lead, thin 12.5 % pulse.
+#[rustfmt::skip]
+const CAVERNS_LEAD: &[u8] = &[
+    0x4A, 3, 0x4D, 1, 0x51, 2, 0x50, 2, 0x51, 4, 0x00, 4, // Dm: D5 F5 A5 Ab5 A5
+    0x56, 2, 0x55, 2, 0x56, 2, 0x4D, 2, 0x52, 4, 0x00, 2, 0x51, 2, // Bb: D6 C#6 D6 F5 Bb5 A5
+    0x4F, 3, 0x52, 1, 0x56, 2, 0x57, 2, 0x56, 4, 0x00, 4, // Gm: G5 Bb5 D6 Eb6 D6
+    0x55, 2, 0x52, 2, 0x51, 2, 0x4F, 2, 0x4D, 2, 0x4C, 2, 0x49, 4, // A: C#6 Bb5 A5 G5 F5 E5 C#5
+    0x4A, 2, 0x00, 2, 0x4A, 1, 0x4C, 1, 0x4D, 2, 0x51, 2, 0x00, 2, 0x4D, 2, 0x4A, 2, // Dm: D5 D5 E5 F5 A5 F5 D5
+    0x4B, 2, 0x4F, 2, 0x52, 4, 0x51, 1, 0x52, 1, 0x51, 2, 0x4F, 4, // Eb: Eb5 G5 Bb5 A5 Bb5 A5 G5
+    0x4D, 2, 0x55, 2, 0x54, 2, 0x52, 2, 0x50, 2, 0x4D, 2, 0x49, 4, // Bbm: F5 C#6 C6 Bb5 Ab5 F5 C#5
+    0x4C, 2, 0x4F, 2, 0x52, 2, 0x55, 2, 0x58, 4, 0x00, 4, // A7: E5 G5 Bb5 C#6 E6
+];
+
+/// The lead again, three sixteenths later and quiet: the cave answers.
+#[rustfmt::skip]
+const CAVERNS_ECHO: &[u8] = &[
+    0x00, 3, 0x4A, 3, 0x4D, 1, 0x51, 2, 0x50, 2, 0x51, 4, 0x00, 1, // Dm: D5 F5 A5 Ab5 A5
+    0x00, 3, 0x56, 2, 0x55, 2, 0x56, 2, 0x4D, 2, 0x52, 4, 0x00, 1, // Bb: D6 C#6 D6 F5 Bb5
+    0x00, 1, 0x51, 2, 0x4F, 3, 0x52, 1, 0x56, 2, 0x57, 2, 0x56, 4, 0x00, 1, // Gm: A5 G5 Bb5 D6 Eb6 D6
+    0x00, 3, 0x55, 2, 0x52, 2, 0x51, 2, 0x4F, 2, 0x4D, 2, 0x4C, 2, 0x49, 1, // A: C#6 Bb5 A5 G5 F5 E5 C#5
+    0x49, 3, 0x4A, 2, 0x00, 2, 0x4A, 1, 0x4C, 1, 0x4D, 2, 0x51, 2, 0x00, 2, 0x4D, 1, // Dm: C#5 D5 D5 E5 F5 A5 F5
+    0x4D, 1, 0x4A, 2, 0x4B, 2, 0x4F, 2, 0x52, 4, 0x51, 1, 0x52, 1, 0x51, 2, 0x4F, 1, // Eb: F5 D5 Eb5 G5 Bb5 A5 Bb5 A5 G5
+    0x4F, 3, 0x4D, 2, 0x55, 2, 0x54, 2, 0x52, 2, 0x50, 2, 0x4D, 2, 0x49, 1, // Bbm: G5 F5 C#6 C6 Bb5 Ab5 F5 C#5
+    0x49, 3, 0x4C, 2, 0x4F, 2, 0x52, 2, 0x55, 2, 0x58, 4, 0x00, 1, // A7: C#5 E5 G5 Bb5 C#6 E6
+];
+
+/// Bass, triangle, tiptoeing in staccato quarter notes.
+#[rustfmt::skip]
+const CAVERNS_BASS: &[u8] = &[
+    0x26, 1, 0x00, 3, 0x2D, 1, 0x00, 3, 0x32, 1, 0x00, 3, 0x2D, 1, 0x00, 3, // Dm: D2 A2 D3 A2
+    0x22, 1, 0x00, 3, 0x29, 1, 0x00, 3, 0x2E, 1, 0x00, 3, 0x29, 1, 0x00, 3, // Bb: Bb1 F2 Bb2 F2
+    0x2B, 1, 0x00, 3, 0x32, 1, 0x00, 3, 0x37, 1, 0x00, 3, 0x32, 1, 0x00, 3, // Gm: G2 D3 G3 D3
+    0x21, 1, 0x00, 3, 0x28, 1, 0x00, 3, 0x2D, 1, 0x00, 3, 0x28, 1, 0x00, 3, // A: A1 E2 A2 E2
+    0x26, 1, 0x00, 3, 0x2D, 1, 0x00, 3, 0x32, 1, 0x00, 3, 0x2D, 1, 0x00, 3, // Dm: D2 A2 D3 A2
+    0x27, 1, 0x00, 3, 0x2E, 1, 0x00, 3, 0x33, 1, 0x00, 3, 0x2E, 1, 0x00, 3, // Eb: Eb2 Bb2 Eb3 Bb2
+    0x22, 1, 0x00, 3, 0x29, 1, 0x00, 3, 0x2E, 1, 0x00, 3, 0x29, 1, 0x00, 3, // Bbm: Bb1 F2 Bb2 F2
+    0x21, 1, 0x00, 3, 0x22, 1, 0x00, 3, 0x23, 1, 0x00, 3, 0x25, 1, 0x00, 3, // A7: A1 Bb1 B1 C#2
+];
+
+/// Drips: two high notes per bar, off the beat.
+#[rustfmt::skip]
+const CAVERNS_DRIPS: &[u8] = &[
+    0x00, 6, 0x56, 1, 0x00, 7, 0x51, 1, 0x00, 1, // Dm: D6 A5
+    0x00, 6, 0x56, 1, 0x00, 7, 0x52, 1, 0x00, 1, // Bb: D6 Bb5
+    0x00, 6, 0x56, 1, 0x00, 7, 0x4F, 1, 0x00, 1, // Gm: D6 G5
+    0x00, 6, 0x55, 1, 0x00, 7, 0x58, 1, 0x00, 1, // A: C#6 E6
+    0x00, 6, 0x59, 1, 0x00, 7, 0x56, 1, 0x00, 1, // Dm: F6 D6
+    0x00, 6, 0x57, 1, 0x00, 7, 0x52, 1, 0x00, 1, // Eb: Eb6 Bb5
+    0x00, 6, 0x55, 1, 0x00, 7, 0x52, 1, 0x00, 1, // Bbm: C#6 Bb5
+    0x00, 6, 0x55, 1, 0x00, 7, 0x4F, 1, 0x00, 1, // A7: C#6 G5
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,6 +382,7 @@ mod tests {
             notes: THEME_LEAD,
         }];
         static SOLO: Song = Song {
+            id: "solo",
             name: "lead",
             bpm: 144,
             voices: &LEAD,
@@ -306,6 +394,22 @@ mod tests {
         let rises = buf.windows(2).filter(|w| w[0] < 128 && w[1] >= 128).count() as f64;
         let hz = rises * RATE as f64 / buf.len() as f64;
         assert!((hz - 523.25).abs() < 6.0, "{hz} Hz");
+    }
+
+    #[test]
+    fn the_cave_answers_three_sixteenths_later() {
+        fn unroll(notes: &[u8]) -> Vec<u8> {
+            notes
+                .chunks(2)
+                .flat_map(|n| std::iter::repeat(n[0]).take(n[1] as usize))
+                .collect()
+        }
+        let lead = unroll(CAVERNS_LEAD);
+        let echo = unroll(CAVERNS_ECHO);
+        assert_eq!(CAVERNS.len_samples(), 423_360); // 19.2 s: 8 bars at 100 BPM
+        for k in 0..lead.len() {
+            assert_eq!(echo[(k + 3) % lead.len()], lead[k], "sixteenth {k}");
+        }
     }
 
     #[test]

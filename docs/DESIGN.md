@@ -901,6 +901,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `raccoons_hop_the_gaps_and_run_on_the_boardwalk` | A raccoon over the water is always hopping |
 | `sky_is_deterministic` | Same domain, same stars |
 | `soundtrack_fits_the_budget`, `songs_are_well_formed` | 16 KiB for all music; voices line up; valid notes |
+| `the_cave_answers_three_sixteenths_later` | The caverns' echo is the lead, delayed |
 | `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
@@ -1084,7 +1085,7 @@ soundtrack does not build.
 ```
 
 writes two loops of the main theme (26.7 s) as an 8-bit WAV file that any
-player opens. Playing it inside the game is the next step (roadmap,
+player opens. `--song=caverns` picks another song. Playing it inside the game is the next step (roadmap,
 step H2).
 
 ### The main theme
@@ -1101,10 +1102,27 @@ Chords: Cm, F, E♭, G, F, Gm, Cm6, G. The notes were transcribed from the
 original demo recording and checked against it per sixteenth note: lead
 and bass match 256 of 256.
 
+### The caverns
+
+*Spectral Mischief*, for the Forgotten Caverns: 100 BPM, D minor, eight
+bars that loop (19.2 s, 444 bytes). Slower and quieter than the theme,
+with something moving in the dark:
+
+| Voice | Wave | Volume | Part |
+|---|---|---|---|
+| Lead | Pulse 1/8 | 36 | Thin melody with half-step slides (A–G♯–A, D–C♯–D) |
+| Echo | Pulse 2/8 | 14 | The lead again, three sixteenths later: the cave answers *(tested)* |
+| Bass | Triangle | 44 | Staccato quarter notes that tiptoe: root, fifth, octave, fifth |
+| Drips | Pulse 4/8 | 10 | Two high notes per bar, off the beat, like water from the roof |
+
+Chords: Dm, B♭, Gm, A, Dm, E♭, B♭m, A7. The E♭ and B♭m are borrowed from
+outside the key; they are what makes it sound uneasy. The last bar's bass
+climbs A, B♭, B, C♯ back to D.
+
 ### Tuning
 
 | Value | Where | Current | Too low | Too high |
 |---|---|---|---|---|
 | Sample rate | `RATE` | 22 050 Hz | Dull, aliasing | More CPU and bytes per second |
 | Voice volume | `Voice::volume` | 44 / 10 / 40 | Voice lost in the mix | Clipping when voices add up (keep the sum under 127) |
-| Tempo | `Song::bpm` | 144 | Drags | Frantic |
+| Tempo | `Song::bpm` | 144 (theme), 100 (caverns) | Drags | Frantic |

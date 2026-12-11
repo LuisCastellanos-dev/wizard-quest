@@ -22,6 +22,7 @@ cargo build --release
 ./target/release/wizard-quest --domain=3       # start in a given domain (1-5)
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
+./target/release/wizard-quest --render-music=caverns.wav --song=caverns   # the caverns
 cargo test
 ```
 

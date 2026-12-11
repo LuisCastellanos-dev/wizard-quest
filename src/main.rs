@@ -273,7 +273,7 @@ fn hud(w: &World) -> String {
 
 const USAGE: &str =
     "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
-       wizard-quest --render-music=FILE.wav\n\
+       wizard-quest --render-music=FILE.wav [--song=theme|caverns]\n\
 needs a terminal of at least 80x23";
 
 struct Options {
@@ -282,6 +282,7 @@ struct Options {
     frame: bool,
     /// Write the main theme to a WAV file and exit.
     render_music: Option<String>,
+    song: String,
 }
 
 /// Color mode comes from an explicit argument, otherwise from `COLORTERM`
@@ -292,6 +293,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         domain: 0,
         frame: false,
         render_music: None,
+        song: "theme".to_owned(),
     };
     let mut mode = None;
     for a in args {
@@ -301,6 +303,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--colors=16" => mode = Some(Mode::Ansi16),
             "--ascii" => mode = Some(Mode::Ascii),
             "--frame" => o.frame = true,
+            _ if a.starts_with("--song=") => o.song = a["--song=".len()..].to_owned(),
             _ if a.starts_with("--render-music=") => {
                 o.render_music = Some(a["--render-music=".len()..].to_owned())
             }
@@ -334,18 +337,23 @@ fn main() {
         }
     };
     if let Some(path) = &o.render_music {
-        // Two loops of the theme: 26.7 s, the length of the original demo.
-        let mut samples = vec![0; 2 * music::THEME.len_samples() as usize];
-        music::Player::new(&music::THEME).fill(&mut samples);
+        let Some(song) = music::SONGS.iter().find(|s| s.id == o.song) else {
+            let ids: Vec<_> = music::SONGS.iter().map(|s| s.id).collect();
+            eprintln!(
+                "wizard-quest: no song {:?}; songs: {}",
+                o.song,
+                ids.join(", ")
+            );
+            std::process::exit(2);
+        };
+        // Two loops: for the theme, 26.7 s, the length of the original demo.
+        let mut samples = vec![0; 2 * song.len_samples() as usize];
+        music::Player::new(song).fill(&mut samples);
         if let Err(e) = std::fs::write(path, music::wav(&samples)) {
             eprintln!("wizard-quest: {path}: {e}");
             std::process::exit(1);
         }
-        println!(
-            "{path}: {} ({} bytes of song)",
-            music::THEME.name,
-            music::THEME.bytes()
-        );
+        println!("{path}: {} ({} bytes of song)", song.name, song.bytes());
         return;
     }
     let world = World::new(o.domain);
