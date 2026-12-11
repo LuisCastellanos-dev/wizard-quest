@@ -26,3 +26,4 @@ jobs:
             cargo test --locked
             cargo build --release --locked && wc -c target/release/wizard-quest
             ./target/release/wizard-quest --colors=16 > /dev/null
+            ./target/release/wizard-quest --sandbox-check

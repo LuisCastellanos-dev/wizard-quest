@@ -10,6 +10,7 @@ mod game;
 mod level;
 mod music;
 mod render;
+mod sandbox;
 mod sprites;
 mod term;
 
@@ -395,7 +396,8 @@ const USAGE: &str =
     "usage: wizard-quest [--domain=1..6] [--frame] [--colors=24|256|16 | --ascii]\n\
        wizard-quest --render-music=FILE.wav [--song=theme|caverns|boss|epilogue]\n\
 needs a terminal of at least 80x23\n\
-music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it";
+music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it\n\
+wizard-quest --sandbox-check   (FreeBSD: show that capability mode holds)";
 
 struct Options {
     mode: Mode,
@@ -404,6 +406,7 @@ struct Options {
     /// Write the main theme to a WAV file and exit.
     render_music: Option<String>,
     song: String,
+    sandbox_check: bool,
     /// `--sound` or `--mute`; otherwise on, except over SSH.
     sound: Option<bool>,
 }
@@ -418,6 +421,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         render_music: None,
         song: "theme".to_owned(),
         sound: None,
+        sandbox_check: false,
     };
     let mut mode = None;
     for a in args {
@@ -429,6 +433,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--frame" => o.frame = true,
             "--sound" => o.sound = Some(true),
             "--mute" => o.sound = Some(false),
+            "--sandbox-check" => o.sandbox_check = true,
             _ if a.starts_with("--song=") => o.song = a["--song=".len()..].to_owned(),
             _ if a.starts_with("--render-music=") => {
                 o.render_music = Some(a["--render-music=".len()..].to_owned())
@@ -462,6 +467,16 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if o.sandbox_check {
+        match sandbox::check() {
+            Ok(report) => println!("{report}"),
+            Err(report) => {
+                println!("{report}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if let Some(path) = &o.render_music {
         let Some(song) = music::by_id(&o.song) else {
             let ids: Vec<_> = music::SONGS
@@ -493,12 +508,16 @@ fn main() {
         return;
     }
     let world = World::new(o.domain);
-    let result = if o.frame || !term::is_tty() {
-        print_once(&world, o.mode) // screenshots, reviews, pipes
-    } else {
-        let audio =
-            audio::wanted(o.sound, audio::over_ssh()).then(|| audio::Audio::start(audio::DEVICE));
+    let tty = !o.frame && term::is_tty();
+    let audio = (tty && audio::wanted(o.sound, audio::over_ssh()))
+        .then(|| audio::Audio::start(audio::DEVICE));
+    // From here on, nothing new is opened: on FreeBSD the game runs in
+    // capability mode. Elsewhere this changes nothing.
+    let _ = sandbox::enter();
+    let result = if tty {
         play(world, o.mode, audio)
+    } else {
+        print_once(&world, o.mode) // screenshots, reviews, pipes
     };
     if let Err(e) = result {
         eprintln!("wizard-quest: {e}");

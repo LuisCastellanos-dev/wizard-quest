@@ -23,6 +23,7 @@ cargo build --release
 ./target/release/wizard-quest --domain=3       # start in a given domain (1-5; 6 is the arena)
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
 ./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
+./target/release/wizard-quest --sandbox-check  # FreeBSD: show that capability mode holds
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
 ./target/release/wizard-quest --render-music=boss.wav --song=boss   # also caverns, epilogue
 cargo test
@@ -63,6 +64,7 @@ break the three locks that shield The Proprietor, then defeat him.
 | `src/art.rs`, `src/assets.rs` | Sprites, backgrounds and the 16-color palette |
 | `src/render.rs` | Framebuffer and ANSI output with half blocks (`▀`) |
 | `src/term.rs` | Raw terminal mode through a few direct libc calls |
+| `src/sandbox.rs` | Capsicum on FreeBSD: limited descriptors, then capability mode |
 | `docs/DESIGN.md` | How everything moves, collides and renders, with every tuning value |
 | `docs/ROADMAP.md` | The final boss, The Proprietor: what is decided, what is pending, integration steps |
 | `tools/` | `png2sprite.py` and palette files for pixel editors |

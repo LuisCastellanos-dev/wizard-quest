@@ -881,6 +881,42 @@ process, no external crates):
 **If the terminal is ever left broken** (for example after `kill -9`):
 type `reset` and press Enter, even if you cannot see what you type.
 
+### Capability mode on FreeBSD
+
+A game reads keys, draws text and plays notes; it has no reason to open
+a file, a socket or another program. On FreeBSD it gives those up with
+**Capsicum** (`src/sandbox.rs`) before the first frame:
+
+1. The sound device is opened (if sound is on) and limited to writing
+   and its four `ioctl` requests.
+2. The sound thread starts.
+3. The terminal's descriptors are limited:
+
+   | Descriptor | Rights | `ioctl` requests |
+   |---|---|---|
+   | 0, keys | read, poll, ioctl | `TIOCGETA`, `TIOCSETA`, `TIOCGWINSZ` |
+   | 1, screen | write, ioctl | `TIOCGETA`, `TIOCGWINSZ` |
+   | 2, errors | write | none |
+
+4. `cap_enter` puts the process in capability mode, for good.
+
+From then on, opening any path fails with `ECAPMODE` and any operation a
+descriptor lost fails with `ENOTCAPABLE`. A bug in the game can still
+draw wrong pixels or play wrong notes, but it cannot read your files.
+The order matters: everything the game needs is open **before** step 4,
+because nothing can be opened after it.
+
+`--sandbox-check` enters capability mode and proves it: opening
+`/etc/passwd` must be refused, and so must an `ioctl` outside the list.
+The integration test `capability_mode_refuses_new_files` runs it on the
+real binary (FreeBSD CI); `cap_enter` cannot be undone, so it never runs
+inside the unit tests. On other systems the game says Capsicum is
+FreeBSD only and runs as before.
+
+The numbers come from `<sys/capsicum.h>`, `<sys/caprights.h>` and
+`<sys/ttycom.h>`, with FreeBSD's 44-byte `struct termios`
+*(tested)*.
+
 ---
 
 ## 18. Tests
@@ -930,6 +966,8 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `touching_the_proprietor_hurts` | Contact with the boss costs a life |
 | `the_fight_is_deterministic_and_winnable` | A whole fight on the real world, twice: identical, and won |
 | `a_retry_resets_the_boss_and_keeps_the_entry_lives` | The checkpoint at the arena door |
+| `capability_mode_refuses_new_files` (in `tests/`) | On FreeBSD the real binary enters capability mode; opening a file and an unlisted `ioctl` are refused |
+| `rights_and_requests_match_the_headers`, `the_terminal_keeps_only_what_it_needs` | Capsicum rights and `ioctl` numbers; no descriptor keeps more than it needs |
 | `every_phase_draws_valid_indices_and_warns`, `the_shield_flashes_white_when_hit`, `hud_fits_eighty_columns` | The arena on screen |
 
 ---

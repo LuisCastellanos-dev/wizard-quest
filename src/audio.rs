@@ -1,7 +1,9 @@
 //! Live sound through OSS, the sound interface of FreeBSD (`/dev/dsp`).
 //!
-//! Everything that touches the device happens in its own thread: opening
-//! it, configuring it and writing to it. The game only stores the number
+//! The device is opened by the caller, so that it is open before the game
+//! enters capability mode on FreeBSD (`sandbox`), and limited to writing
+//! and its four `ioctl` requests. Everything else happens in its own
+//! thread: configuring the device and writing to it. The game only stores the number
 //! of the song it wants in an atomic, so it never waits for audio. If the
 //! device is missing, busy or refuses 8-bit mono at 22 050 Hz, the thread
 //! ends and the game goes on in silence.
@@ -26,6 +28,13 @@ const SNDCTL_DSP_SPEED: c_ulong = iowr(2);
 const SNDCTL_DSP_SETFMT: c_ulong = iowr(5);
 const SNDCTL_DSP_CHANNELS: c_ulong = iowr(6);
 const SNDCTL_DSP_SETFRAGMENT: c_ulong = iowr(10);
+/// The only requests the device accepts once the game is sandboxed.
+const IOCTLS: [c_ulong; 4] = [
+    SNDCTL_DSP_SPEED,
+    SNDCTL_DSP_SETFMT,
+    SNDCTL_DSP_CHANNELS,
+    SNDCTL_DSP_SETFRAGMENT,
+];
 const AFMT_U8: i32 = 0x08;
 /// Four fragments of 2^10 bytes: at most 186 ms of sound waiting in the
 /// device, so a new domain changes the song quickly.
@@ -52,11 +61,23 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn start(device: &'static str) -> Audio {
+    pub fn start(device: &str) -> Audio {
+        let dsp = std::fs::OpenOptions::new().write(true).open(device).ok();
+        if let Some(d) = &dsp {
+            crate::sandbox::limit(&crate::sandbox::Limit {
+                fd: d.as_raw_fd(),
+                rights: &[crate::sandbox::CAP_WRITE, crate::sandbox::CAP_IOCTL],
+                ioctls: &IOCTLS,
+            });
+        }
         let want = Arc::new(AtomicUsize::new(QUIET));
         let effects = Arc::new(AtomicU32::new(0));
         let (w, e) = (Arc::clone(&want), Arc::clone(&effects));
-        let thread = std::thread::spawn(move || run(device, &w, &e));
+        let thread = std::thread::spawn(move || {
+            if let Some(d) = dsp {
+                run(d, &w, &e)
+            }
+        });
         Audio {
             want,
             effects,
@@ -93,10 +114,7 @@ fn newest(bits: u32) -> Option<usize> {
     (bits != 0).then(|| 31 - bits.leading_zeros() as usize)
 }
 
-fn run(device: &str, want: &AtomicUsize, effects: &AtomicU32) {
-    let Ok(mut dsp) = std::fs::OpenOptions::new().write(true).open(device) else {
-        return;
-    };
+fn run(mut dsp: std::fs::File, want: &AtomicUsize, effects: &AtomicU32) {
     let fd = dsp.as_raw_fd();
     set(fd, SNDCTL_DSP_SETFRAGMENT, FRAGMENTS); // a wish, not a requirement
     if !(set(fd, SNDCTL_DSP_SETFMT, AFMT_U8)
@@ -172,8 +190,7 @@ mod tests {
     fn never_writes_to_something_that_is_not_a_sound_device() {
         let path = std::env::temp_dir().join(format!("wq-not-a-dsp-{}", std::process::id()));
         std::fs::write(&path, b"").unwrap();
-        let leaked: &'static str = Box::leak(path.to_str().unwrap().to_owned().into_boxed_str());
-        let a = Audio::start(leaked);
+        let a = Audio::start(path.to_str().unwrap());
         a.play(0);
         a.thread.join().unwrap(); // the ioctls fail: the thread gives up
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);

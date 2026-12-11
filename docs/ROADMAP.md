@@ -73,7 +73,7 @@ One commit per step, each with its own gate.
 | H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | Done |
 | H3 | The other themes and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | Done |
 | H3b | Sound effects (fireball, hit, lock, cauldron cue) | Within the same budget | Done |
-| H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | |
+| H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | Done (`--sandbox-check`) |
 
 Then: a full run I–V entering the arena with 1, 2 and 3 lives, on Linux,
 FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
