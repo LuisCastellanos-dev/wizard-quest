@@ -42,10 +42,10 @@ const FRAGMENTS: i32 = 4 << 16 | 10;
 /// Samples written per call: 23 ms.
 const CHUNK: usize = 512;
 const QUIET: usize = usize::MAX;
-/// The music plays at 5/8 of its volume under the effects (about -4 dB),
+/// The music plays at half its volume under the effects (about -6 dB),
 /// so that the effects stand out. The songs themselves, and what
 /// `--render-music` writes, are not changed.
-const MUSIC_LEVEL: i32 = 5;
+const MUSIC_LEVEL: i32 = 4;
 
 /// Bring samples closer to silence (128): `MUSIC_LEVEL` eighths.
 fn soften(buf: &mut [u8]) {
@@ -182,7 +182,7 @@ mod tests {
     fn the_music_steps_back_for_the_effects() {
         let mut b = [128, 255, 0, 200, 56];
         soften(&mut b);
-        assert_eq!(b, [128, 207, 48, 173, 83]);
+        assert_eq!(b, [128, 191, 64, 164, 92]);
     }
 
     #[test]
