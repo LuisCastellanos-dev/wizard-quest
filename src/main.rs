@@ -6,6 +6,7 @@ mod art;
 mod assets;
 mod game;
 mod level;
+mod music;
 mod render;
 mod sprites;
 mod term;
@@ -272,12 +273,15 @@ fn hud(w: &World) -> String {
 
 const USAGE: &str =
     "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
+       wizard-quest --render-music=FILE.wav\n\
 needs a terminal of at least 80x23";
 
 struct Options {
     mode: Mode,
     domain: usize,
     frame: bool,
+    /// Write the main theme to a WAV file and exit.
+    render_music: Option<String>,
 }
 
 /// Color mode comes from an explicit argument, otherwise from `COLORTERM`
@@ -287,6 +291,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         mode: Mode::Ansi256,
         domain: 0,
         frame: false,
+        render_music: None,
     };
     let mut mode = None;
     for a in args {
@@ -296,6 +301,9 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--colors=16" => mode = Some(Mode::Ansi16),
             "--ascii" => mode = Some(Mode::Ascii),
             "--frame" => o.frame = true,
+            _ if a.starts_with("--render-music=") => {
+                o.render_music = Some(a["--render-music=".len()..].to_owned())
+            }
             _ => match a
                 .strip_prefix("--domain=")
                 .and_then(|n| n.parse::<usize>().ok())
@@ -325,6 +333,21 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if let Some(path) = &o.render_music {
+        // Two loops of the theme: 26.7 s, the length of the original demo.
+        let mut samples = vec![0; 2 * music::THEME.len_samples() as usize];
+        music::Player::new(&music::THEME).fill(&mut samples);
+        if let Err(e) = std::fs::write(path, music::wav(&samples)) {
+            eprintln!("wizard-quest: {path}: {e}");
+            std::process::exit(1);
+        }
+        println!(
+            "{path}: {} ({} bytes of song)",
+            music::THEME.name,
+            music::THEME.bytes()
+        );
+        return;
+    }
     let world = World::new(o.domain);
     let result = if o.frame || !term::is_tty() {
         print_once(&world, o.mode) // screenshots, reviews, pipes

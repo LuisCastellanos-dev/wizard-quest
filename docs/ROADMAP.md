@@ -39,9 +39,9 @@ clear hostile shots and minions and restore the platforms.
 | Standing | Support comes from the middle of the feet, as in the rest of the game (the arena used the full hitbox and the Wizard could not drop through an 8 px gap) |
 | Wizard | The red Wizard of this game (the arena still draws the old blue one, which vanished against the water in 16 colors) |
 
-## Pending decisions
+## Decisions D1–D6 (approved)
 
-| # | Question | Proposal |
+| # | Question | Decision |
 |---|---|---|
 | D1 | Where is the checkpoint? | At the arena door: the vestibule is harmless, repeating it only costs time |
 | D2 | Lives on retry | The lives you entered with; playtest with 1, 2 and 3 before changing it |
@@ -54,18 +54,34 @@ clear hostile shots and minions and restore the platforms.
 
 One commit per step, each with its own gate.
 
-| Step | Change | Gate |
-|---|---|---|
-| A | `#[rustfmt::skip]` on the private `beastie` module (rustfmt cannot read a git-ignored file), `cargo fmt`, the 7 clippy warnings, `fmt --check` in CI | Tests green; fmt and clippy clean |
-| B | Lore 0.1.1 replaces `LORE.md` | — |
-| C | D3 and D5 | Fireball tests adapted to the new colors |
-| D | Boss art: three forms and cast poses, locks whole and broken, Hex, Panic, ward, shatter, as `Sprite<W, H>` | `art_is_valid` covers them |
-| E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` |
-| F | Domain V-a and V-b, K and X, checkpoint; title screen (`--skip-title`) | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports |
-| G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code |
+| Step | Change | Gate | Status |
+|---|---|---|---|
+| A | `#[rustfmt::skip]` on the private `beastie` module (rustfmt cannot read a git-ignored file), `cargo fmt`, the 7 clippy warnings, `fmt --check` in CI | Tests green; fmt and clippy clean | Done |
+| B | Lore 0.1.1 replaces `LORE.md` | — | Done |
+| C | D3 and D5 | Fireball tests adapted to the new colors | Done |
+| D | Boss art: three forms and cast poses, locks whole and broken, Hex, Panic, ward, shatter, as `Sprite<W, H>` | `art_is_valid` covers them | Done |
+| E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` | |
+| F | Domain V-a and V-b, K and X, checkpoint; title screen (`--skip-title`) | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports | |
+| G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | |
+| H1 | Music synthesizer and the main theme; `--render-music` | Lead and bass match the demo recording note for note | Done |
+| H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | |
+| H3 | The other themes and sound effects, and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | |
+| H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | |
 
 Then: a full run I–V entering the arena with 1, 2 and 3 lives, on Linux,
 FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
+
+## Soundtrack
+
+| Song | Where |
+|---|---|
+| The Great Wizard's Quest | Title and Laguna del Carpintero (done) |
+| Cauldron Chaos | Short cue when a cauldron is taken |
+| Spectral Mischief | Forgotten Caverns |
+| The Last Spell | The arena of The Proprietor |
+| The Daemon Is Free! | The epilogue |
+
+Playa Miramar and Hanging Pass reuse a theme or get their own later.
 
 ## Review record
 

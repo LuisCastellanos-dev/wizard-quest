@@ -1,0 +1,332 @@
+//! Chiptune synthesizer. Songs are bytes, two per note: pitch (MIDI number,
+//! 0 for a rest) and length in sixteenth notes. Samples are computed while
+//! the game plays: 8-bit unsigned mono PCM at 22 050 Hz. No recordings are
+//! stored, and the whole soundtrack must fit in `BUDGET` bytes.
+
+pub const RATE: u32 = 22_050;
+/// Bytes allowed for every song and sound effect together.
+pub const BUDGET: usize = 16 * 1024;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Wave {
+    /// Square wave; `duty` is the high part in eighths of a cycle.
+    Pulse {
+        duty: u32,
+    },
+    Triangle,
+}
+
+pub struct Voice {
+    pub wave: Wave,
+    /// Peak amplitude out of 127.
+    pub volume: i32,
+    pub notes: &'static [u8],
+}
+
+pub struct Song {
+    pub name: &'static str,
+    pub bpm: u32,
+    pub voices: &'static [Voice],
+}
+
+impl Song {
+    pub const fn bytes(&self) -> usize {
+        let (mut i, mut total) = (0, 0);
+        while i < self.voices.len() {
+            total += self.voices[i].notes.len();
+            i += 1;
+        }
+        total
+    }
+
+    /// Length in sixteenth notes (every voice has the same).
+    pub fn sixteenths(&self) -> u32 {
+        self.voices[0].notes.chunks(2).map(|n| n[1] as u32).sum()
+    }
+
+    /// First sample of sixteenth `k`. Exact integer timing: at 144 BPM a
+    /// sixteenth lasts 2 296.875 samples, so the rounding never drifts.
+    pub fn boundary(&self, k: u64) -> u64 {
+        k * RATE as u64 * 60 / (self.bpm as u64 * 4)
+    }
+
+    pub fn len_samples(&self) -> u64 {
+        self.boundary(self.sixteenths() as u64)
+    }
+}
+
+/// Phase steps (2^32 per cycle) of octave 9, MIDI 108-119; lower octaves
+/// halve them, so the table is twelve numbers.
+const OCTAVE_9: [u32; 12] = [
+    815_363_807,
+    863_847_862,
+    915_214_929,
+    969_636_441,
+    1_027_294_024,
+    1_088_380_105,
+    1_153_098_554,
+    1_221_665_363,
+    1_294_309_365,
+    1_371_273_005,
+    1_452_813_141,
+    1_539_201_906,
+];
+
+fn step(note: u8) -> u32 {
+    OCTAVE_9[(note % 12) as usize] >> (9 - note as u32 / 12)
+}
+
+/// Plays a song in a loop, one sample at a time.
+pub struct Player {
+    song: &'static Song,
+    n: u64,
+    k: u32,
+    /// Per voice: byte index of the current note and the sixteenth where it ends.
+    at: [(usize, u32); 4],
+    phase: [u32; 4],
+}
+
+impl Player {
+    pub fn new(song: &'static Song) -> Self {
+        let mut p = Player {
+            song,
+            n: 0,
+            k: 0,
+            at: [(0, 0); 4],
+            phase: [0; 4],
+        };
+        p.rewind();
+        p
+    }
+
+    /// Back to the first sample, phases included: every loop is identical.
+    fn rewind(&mut self) {
+        self.n = 0;
+        self.k = 0;
+        self.phase = [0; 4];
+        for (v, voice) in self.song.voices.iter().enumerate() {
+            self.at[v] = (0, voice.notes[1] as u32);
+        }
+    }
+
+    pub fn fill(&mut self, out: &mut [u8]) {
+        for s in out {
+            *s = self.sample();
+        }
+    }
+
+    fn sample(&mut self) -> u8 {
+        let song = self.song;
+        if self.n == song.len_samples() {
+            self.rewind();
+        }
+        while song.boundary(self.k as u64 + 1) <= self.n {
+            self.k += 1;
+        }
+        // Each note goes quiet for the last quarter of its final sixteenth,
+        // so repeated notes are heard as separate notes.
+        let release = song.boundary(1) / 4;
+        let mut mix = 0;
+        for (v, voice) in song.voices.iter().enumerate() {
+            let (i, end) = &mut self.at[v];
+            while *end <= self.k {
+                *i += 2;
+                *end += voice.notes[*i + 1] as u32;
+            }
+            let note = voice.notes[*i];
+            if note == 0 || self.n + release >= song.boundary(*end as u64) {
+                continue;
+            }
+            self.phase[v] = self.phase[v].wrapping_add(step(note));
+            let p = self.phase[v];
+            mix += match voice.wave {
+                Wave::Pulse { duty } => {
+                    if p >> 29 < duty {
+                        voice.volume
+                    } else {
+                        -voice.volume
+                    }
+                }
+                Wave::Triangle => {
+                    let t = (p >> 24) as i32;
+                    let tri = if t < 128 {
+                        t * 2 - 128
+                    } else {
+                        (255 - t) * 2 - 128
+                    };
+                    tri * voice.volume / 128
+                }
+            };
+        }
+        self.n += 1;
+        (128 + mix).clamp(0, 255) as u8
+    }
+}
+
+/// A RIFF WAVE file around 8-bit mono samples, for `--render-music`.
+pub fn wav(samples: &[u8]) -> Vec<u8> {
+    let mut f = Vec::with_capacity(44 + samples.len());
+    let len = samples.len() as u32;
+    f.extend_from_slice(b"RIFF");
+    f.extend_from_slice(&(36 + len).to_le_bytes());
+    f.extend_from_slice(b"WAVEfmt ");
+    f.extend_from_slice(&16u32.to_le_bytes());
+    f.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    f.extend_from_slice(&1u16.to_le_bytes()); // mono
+    f.extend_from_slice(&RATE.to_le_bytes());
+    f.extend_from_slice(&RATE.to_le_bytes()); // bytes per second
+    f.extend_from_slice(&1u16.to_le_bytes()); // block align
+    f.extend_from_slice(&8u16.to_le_bytes()); // bits per sample
+    f.extend_from_slice(b"data");
+    f.extend_from_slice(&len.to_le_bytes());
+    f.extend_from_slice(samples);
+    f
+}
+
+// ---------------------------------------------------------------- Songs
+
+/// Every song, for the budget check.
+pub const SONGS: [&Song; 1] = [&THEME];
+
+// The budget is checked when the game is compiled: a soundtrack over
+// 16 KiB does not build.
+const _: () = {
+    let (mut i, mut total) = (0, 0);
+    while i < SONGS.len() {
+        total += SONGS[i].bytes();
+        i += 1;
+    }
+    assert!(total <= BUDGET, "the soundtrack is over its 16 KiB budget");
+};
+
+/// The Great Wizard's Quest: title and Laguna del Carpintero. Original
+/// chiptune in C Dorian, 144 BPM, eight bars that loop.
+pub const THEME: Song = Song {
+    name: "The Great Wizard's Quest",
+    bpm: 144,
+    voices: &[
+        Voice {
+            wave: Wave::Pulse { duty: 2 },
+            volume: 44,
+            notes: THEME_LEAD,
+        },
+        Voice {
+            wave: Wave::Pulse { duty: 4 },
+            volume: 10,
+            notes: THEME_HARMONY,
+        },
+        Voice {
+            wave: Wave::Triangle,
+            volume: 40,
+            notes: THEME_BASS,
+        },
+    ],
+};
+
+/// Lead, 25 % pulse.
+#[rustfmt::skip]
+const THEME_LEAD: &[u8] = &[
+    0x48, 2, 0x4B, 2, 0x4F, 3, 0x51, 1, 0x4F, 2, 0x4B, 2, 0x4A, 2, 0x48, 2, // Cm: C5 Eb5 G5 A5 G5 Eb5 D5 C5
+    0x4D, 2, 0x51, 2, 0x54, 2, 0x51, 2, 0x4E, 1, 0x4F, 1, 0x4D, 2, 0x4A, 2, 0x00, 2, // F: F5 A5 C6 A5 F#5 G5 F5 D5 rest
+    0x4B, 2, 0x4F, 2, 0x52, 3, 0x51, 1, 0x4F, 2, 0x4B, 2, 0x48, 2, 0x4A, 2, // Eb: Eb5 G5 Bb5 A5 G5 Eb5 C5 D5
+    0x4A, 2, 0x4D, 2, 0x51, 2, 0x53, 2, 0x54, 3, 0x4F, 1, 0x4A, 2, 0x00, 2, // G: D5 F5 A5 B5 C6 G5 D5 rest
+    0x54, 2, 0x51, 1, 0x4F, 1, 0x4B, 2, 0x4F, 2, 0x51, 3, 0x52, 1, 0x51, 2, 0x4D, 2, // F: C6 A5 G5 Eb5 G5 A5 Bb5 A5 F5
+    0x52, 2, 0x4F, 2, 0x4D, 2, 0x4B, 2, 0x4A, 1, 0x4B, 1, 0x4D, 2, 0x4E, 2, 0x4F, 2, // Gm: Bb5 G5 F5 Eb5 D5 Eb5 F5 F#5 G5
+    0x48, 2, 0x4B, 2, 0x4F, 2, 0x51, 2, 0x54, 2, 0x56, 2, 0x57, 2, 0x56, 2, // Cm6: C5 Eb5 G5 A5 C6 D6 Eb6 D6
+    0x54, 2, 0x51, 2, 0x4F, 2, 0x4E, 1, 0x4F, 1, 0x4A, 2, 0x4B, 2, 0x48, 3, 0x00, 1, // G: C6 A5 G5 F#5 G5 D5 Eb5 C5 rest
+];
+
+/// Arpeggio, quiet 50 % pulse.
+#[rustfmt::skip]
+const THEME_HARMONY: &[u8] = &[
+    0x3C, 1, 0x3F, 1, 0x43, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x43, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x43, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x43, 1, 0x3F, 1, // Cm: C4 Eb4 G4 Eb4 C4 Eb4 G4 Eb4 C4 Eb4 G4 Eb4 C4 Eb4 G4 Eb4
+    0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, // F: F4 A4 C5 A4 F4 A4 C5 A4 F4 A4 C5 A4 F4 A4 C5 A4
+    0x3F, 1, 0x43, 1, 0x46, 1, 0x43, 1, 0x3F, 1, 0x43, 1, 0x46, 1, 0x43, 1, 0x3F, 1, 0x43, 1, 0x46, 1, 0x43, 1, 0x3F, 1, 0x43, 1, 0x46, 1, 0x43, 1, // Eb: Eb4 G4 Bb4 G4 Eb4 G4 Bb4 G4 Eb4 G4 Bb4 G4 Eb4 G4 Bb4 G4
+    0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, // G: G4 B4 D5 B4 G4 B4 D5 B4 G4 B4 D5 B4 G4 B4 D5 B4
+    0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, 0x41, 1, 0x45, 1, 0x48, 1, 0x45, 1, // F: F4 A4 C5 A4 F4 A4 C5 A4 F4 A4 C5 A4 F4 A4 C5 A4
+    0x43, 1, 0x46, 1, 0x4A, 1, 0x46, 1, 0x43, 1, 0x46, 1, 0x4A, 1, 0x46, 1, 0x43, 1, 0x46, 1, 0x4A, 1, 0x46, 1, 0x43, 1, 0x46, 1, 0x4A, 1, 0x46, 1, // Gm: G4 Bb4 D5 Bb4 G4 Bb4 D5 Bb4 G4 Bb4 D5 Bb4 G4 Bb4 D5 Bb4
+    0x3C, 1, 0x3F, 1, 0x45, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x45, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x45, 1, 0x3F, 1, 0x3C, 1, 0x3F, 1, 0x45, 1, 0x3F, 1, // Cm6: C4 Eb4 A4 Eb4 C4 Eb4 A4 Eb4 C4 Eb4 A4 Eb4 C4 Eb4 A4 Eb4
+    0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, 0x43, 1, 0x47, 1, 0x4A, 1, 0x47, 1, // G: G4 B4 D5 B4 G4 B4 D5 B4 G4 B4 D5 B4 G4 B4 D5 B4
+];
+
+/// Bass, triangle, in eighth notes.
+#[rustfmt::skip]
+const THEME_BASS: &[u8] = &[
+    0x30, 2, 0x30, 2, 0x37, 2, 0x30, 2, 0x3C, 2, 0x30, 2, 0x37, 2, 0x30, 2, // Cm: C3 C3 G3 C3 C4 C3 G3 C3
+    0x35, 2, 0x35, 2, 0x3C, 2, 0x35, 2, 0x41, 2, 0x35, 2, 0x3C, 2, 0x35, 2, // F: F3 F3 C4 F3 F4 F3 C4 F3
+    0x33, 2, 0x33, 2, 0x3A, 2, 0x33, 2, 0x3F, 2, 0x33, 2, 0x3A, 2, 0x33, 2, // Eb: Eb3 Eb3 Bb3 Eb3 Eb4 Eb3 Bb3 Eb3
+    0x37, 2, 0x37, 2, 0x3E, 2, 0x37, 2, 0x43, 2, 0x37, 2, 0x3E, 2, 0x37, 2, // G: G3 G3 D4 G3 G4 G3 D4 G3
+    0x35, 2, 0x35, 2, 0x3C, 2, 0x35, 2, 0x41, 2, 0x35, 2, 0x3C, 2, 0x35, 2, // F: F3 F3 C4 F3 F4 F3 C4 F3
+    0x37, 2, 0x37, 2, 0x3E, 2, 0x37, 2, 0x43, 2, 0x37, 2, 0x3E, 2, 0x37, 2, // Gm: G3 G3 D4 G3 G4 G3 D4 G3
+    0x30, 2, 0x30, 2, 0x37, 2, 0x30, 2, 0x3C, 2, 0x30, 2, 0x37, 2, 0x30, 2, // Cm6: C3 C3 G3 C3 C4 C3 G3 C3
+    0x37, 2, 0x37, 2, 0x3E, 2, 0x37, 2, 0x43, 2, 0x37, 2, 0x3E, 2, 0x37, 2, // G: G3 G3 D4 G3 G4 G3 D4 G3
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn soundtrack_fits_the_budget() {
+        let total: usize = SONGS.iter().map(|s| s.bytes()).sum();
+        assert!(total <= BUDGET, "{total} bytes");
+    }
+
+    #[test]
+    fn songs_are_well_formed() {
+        for s in SONGS {
+            assert!(s.voices.len() <= 4);
+            for v in s.voices {
+                assert_eq!(v.notes.len() % 2, 0, "{}", s.name);
+                assert!(v.notes.chunks(2).all(|n| n[0] < 120 && n[1] > 0));
+                let len: u32 = v.notes.chunks(2).map(|n| n[1] as u32).sum();
+                assert_eq!(len, s.sixteenths(), "{}: voices must line up", s.name);
+            }
+        }
+        assert_eq!(THEME.sixteenths(), 8 * 16);
+        assert_eq!(THEME.len_samples(), 294_000); // 13.33 s: 8 bars at 144 BPM
+    }
+
+    #[test]
+    fn notes_sound_at_their_pitch() {
+        static LEAD: [Voice; 1] = [Voice {
+            wave: Wave::Pulse { duty: 4 },
+            volume: 40,
+            notes: THEME_LEAD,
+        }];
+        static SOLO: Song = Song {
+            name: "lead",
+            bpm: 144,
+            voices: &LEAD,
+        };
+        let mut p = Player::new(&SOLO);
+        // The first note, C5 for two sixteenths, sounds for 4 018 samples.
+        let mut buf = vec![0u8; 4_000];
+        p.fill(&mut buf);
+        let rises = buf.windows(2).filter(|w| w[0] < 128 && w[1] >= 128).count() as f64;
+        let hz = rises * RATE as f64 / buf.len() as f64;
+        assert!((hz - 523.25).abs() < 6.0, "{hz} Hz");
+    }
+
+    #[test]
+    fn the_loop_is_seamless() {
+        let len = THEME.len_samples() as usize;
+        let mut p = Player::new(&THEME);
+        let mut buf = vec![0u8; 2 * len];
+        p.fill(&mut buf);
+        assert!(
+            buf[..len] == buf[len..],
+            "the second loop differs from the first"
+        );
+        assert!(buf.iter().any(|&s| s != 128));
+    }
+
+    #[test]
+    fn wav_header_is_valid() {
+        let f = wav(&[128; 10]);
+        assert_eq!(f.len(), 54);
+        assert_eq!(&f[..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(f[24..28].try_into().unwrap()), RATE);
+        assert_eq!(u32::from_le_bytes(f[40..44].try_into().unwrap()), 10);
+    }
+}

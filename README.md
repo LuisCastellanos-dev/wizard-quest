@@ -21,6 +21,7 @@ cargo build --release
 ./target/release/wizard-quest --colors=16      # also --colors=24, --colors=256, --ascii
 ./target/release/wizard-quest --domain=3       # start in a given domain (1-5)
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
+./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
 cargo test
 ```
 

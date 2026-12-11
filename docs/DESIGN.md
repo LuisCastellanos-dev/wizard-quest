@@ -53,6 +53,7 @@ the code wins: fix the manual. Values marked *(tested)* are checked by
 20. [Not implemented: optional improvements](#20-not-implemented-optional-improvements)
 21. [Quick reference: all values](#21-quick-reference-all-values)
 22. [Glossary](#22-glossary)
+23. [Music](#23-music)
 
 ---
 
@@ -899,6 +900,9 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `epilogue_is_the_laguna_without_door_or_cauldrons` | The epilogue scene |
 | `raccoons_hop_the_gaps_and_run_on_the_boardwalk` | A raccoon over the water is always hopping |
 | `sky_is_deterministic` | Same domain, same stars |
+| `soundtrack_fits_the_budget`, `songs_are_well_formed` | 16 KiB for all music; voices line up; valid notes |
+| `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
+| `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
 | `walking_alternates_poses` | Legs move while walking, stand still otherwise |
 | `every_domain_draws_valid_indices`, `art_is_valid` | Only palette indices 0–15 reach the screen |
@@ -989,6 +993,8 @@ creatures), t = ticks (about 30 per s).
 | Star count | 20 | count | `STAR_COUNT` | 13 |
 | Star period | 24 + 0..47 | t | literal | 13 |
 | Lives | 3 | — | `START_LIVES` | 15 |
+| Sample rate | 22 050 | Hz | `music::RATE` | 23 |
+| Soundtrack budget | 16 | KiB | `music::BUDGET` | 23 |
 
 ---
 
@@ -1020,3 +1026,85 @@ creatures), t = ticks (about 30 per s).
 | **Tick** | One step of the game clock (about 1/30 s) |
 | **Tunneling** | Passing through a thin obstacle in one step; prevented here by sweeps |
 | **TTL** | Time to live: ticks before something disappears |
+
+---
+
+## 23. Music
+
+### What it is
+
+The soundtrack is stored as notes, not recordings, and turned into sound
+while the game runs, like the sprites are stored as palette indices and
+drawn every frame. A 26.7 s recording at the same quality takes 588 000
+bytes; the main theme takes 520 bytes.
+
+### How it works
+
+**Songs are bytes**, two per note (`src/music.rs`):
+
+```rust
+0x48, 2, // C5 for two sixteenth notes
+0x00, 1, // a rest for one sixteenth
+```
+
+The first byte is the MIDI note number (60 is middle C, 0 is a rest); the
+second is the length in sixteenth notes. Each song has up to four voices
+of the same total length, so they always line up *(tested)*.
+
+**Waves.** A *pulse* is a square wave whose high part is a few eighths of
+the cycle (2/8 gives the thin, bright lead; 4/8 a round tone). A
+*triangle* is soft and carries the bass. A noise voice for drums is
+planned.
+
+**Pitch without floating point.** Each voice keeps a 32-bit phase that
+wraps once per cycle. The step for each note comes from a table of twelve
+numbers for the highest octave; every octave down halves it. C5 measures
+523 Hz *(tested)*.
+
+**Timing without drift.** Sixteenth note `k` starts at sample
+`k × 22 050 × 60 / (BPM × 4)`, computed with integers, so a 144 BPM loop
+lands exactly on 294 000 samples and loops seamlessly *(tested)*.
+
+**Articulation.** Every note goes quiet for the last quarter of its final
+sixteenth, so repeated notes are heard as separate notes.
+
+**Mixing.** Voices are added around the middle value 128 and clamped to
+8-bit unsigned samples.
+
+### The budget
+
+All songs and sound effects together must fit in **16 KiB**
+(`BUDGET`). The check runs when the game compiles: an over-budget
+soundtrack does not build.
+
+### Hearing it
+
+```sh
+./target/release/wizard-quest --render-music=theme.wav
+```
+
+writes two loops of the main theme (26.7 s) as an 8-bit WAV file that any
+player opens. Playing it inside the game is the next step (roadmap,
+step H2).
+
+### The main theme
+
+*The Great Wizard's Quest*, 144 BPM, C Dorian, eight bars that loop:
+
+| Voice | Wave | Volume | Part |
+|---|---|---|---|
+| Lead | Pulse 2/8 | 44 | Melody in octave 5 with chromatic passing notes |
+| Harmony | Pulse 4/8 | 10 | Chord arpeggio in sixteenths: root, third, fifth, third |
+| Bass | Triangle | 40 | Eighth notes: root, root, fifth, root, octave, root, fifth, root |
+
+Chords: Cm, F, E♭, G, F, Gm, Cm6, G. The notes were transcribed from the
+original demo recording and checked against it per sixteenth note: lead
+and bass match 256 of 256.
+
+### Tuning
+
+| Value | Where | Current | Too low | Too high |
+|---|---|---|---|---|
+| Sample rate | `RATE` | 22 050 Hz | Dull, aliasing | More CPU and bytes per second |
+| Voice volume | `Voice::volume` | 44 / 10 / 40 | Voice lost in the mix | Clipping when voices add up (keep the sum under 127) |
+| Tempo | `Song::bpm` | 144 | Drags | Frantic |
