@@ -904,6 +904,10 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `the_cave_answers_three_sixteenths_later` | The caverns' echo is the lead, delayed |
 | `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
+| `every_domain_has_a_song` | Each domain's song id exists |
+| `ioctl_numbers_match_soundcard_h` | The OSS requests are the ones in `<sys/soundcard.h>` |
+| `muted_over_ssh_unless_asked` | Off over SSH; `--sound` and `--mute` win |
+| `no_device_means_silence_not_a_hang`, `never_writes_to_something_that_is_not_a_sound_device` | Without a usable device the sound thread ends and writes nothing |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
 | `walking_alternates_poses` | Legs move while walking, stand still otherwise |
 | `every_domain_draws_valid_indices`, `art_is_valid` | Only palette indices 0–15 reach the screen |
@@ -1085,8 +1089,31 @@ soundtrack does not build.
 ```
 
 writes two loops of the main theme (26.7 s) as an 8-bit WAV file that any
-player opens. `--song=caverns` picks another song. Playing it inside the game is the next step (roadmap,
-step H2).
+player opens. `--song=caverns` picks another song.
+
+### Playing it in the game
+
+Each domain names its song (`Domain::song`); the caverns have their own,
+the rest use the main theme for now. Sound goes out through OSS, the
+sound interface of FreeBSD: the game opens `/dev/dsp`, asks for 8-bit
+mono at 22 050 Hz and writes the samples.
+
+**The game never waits for audio.** Everything that touches the device
+runs in a thread of its own: opening it, configuring it and writing to it.
+Each tick the game only stores the number of the song it wants; when the
+number changes, the thread starts that song from the beginning. Writing
+blocks until the device has room, and that is what paces the thread.
+The device holds at most four fragments of 1 KiB (186 ms), so a new
+domain changes the song quickly.
+
+**When there is no sound.** If `/dev/dsp` is missing (Linux without OSS
+emulation, a FreeBSD without a sound driver), busy, or refuses the
+format, the thread ends and the game plays on in silence. It never writes
+to a file that is not a sound device *(tested)*.
+
+**Over SSH the sound is off** (`SSH_CONNECTION` or `SSH_TTY` set): it
+would come out of the server, not out of the player's computer.
+`--sound` turns it on anyway, `--mute` turns it off anywhere *(tested)*.
 
 ### The main theme
 

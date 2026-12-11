@@ -4,6 +4,7 @@
 #[rustfmt::skip]
 mod art;
 mod assets;
+mod audio;
 mod game;
 mod level;
 mod music;
@@ -274,7 +275,8 @@ fn hud(w: &World) -> String {
 const USAGE: &str =
     "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
        wizard-quest --render-music=FILE.wav [--song=theme|caverns]\n\
-needs a terminal of at least 80x23";
+needs a terminal of at least 80x23\n\
+music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it";
 
 struct Options {
     mode: Mode,
@@ -283,6 +285,8 @@ struct Options {
     /// Write the main theme to a WAV file and exit.
     render_music: Option<String>,
     song: String,
+    /// `--sound` or `--mute`; otherwise on, except over SSH.
+    sound: Option<bool>,
 }
 
 /// Color mode comes from an explicit argument, otherwise from `COLORTERM`
@@ -294,6 +298,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         frame: false,
         render_music: None,
         song: "theme".to_owned(),
+        sound: None,
     };
     let mut mode = None;
     for a in args {
@@ -303,6 +308,8 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--colors=16" => mode = Some(Mode::Ansi16),
             "--ascii" => mode = Some(Mode::Ascii),
             "--frame" => o.frame = true,
+            "--sound" => o.sound = Some(true),
+            "--mute" => o.sound = Some(false),
             _ if a.starts_with("--song=") => o.song = a["--song=".len()..].to_owned(),
             _ if a.starts_with("--render-music=") => {
                 o.render_music = Some(a["--render-music=".len()..].to_owned())
@@ -337,7 +344,7 @@ fn main() {
         }
     };
     if let Some(path) = &o.render_music {
-        let Some(song) = music::SONGS.iter().find(|s| s.id == o.song) else {
+        let Some(song) = music::by_id(&o.song) else {
             let ids: Vec<_> = music::SONGS.iter().map(|s| s.id).collect();
             eprintln!(
                 "wizard-quest: no song {:?}; songs: {}",
@@ -360,7 +367,9 @@ fn main() {
     let result = if o.frame || !term::is_tty() {
         print_once(&world, o.mode) // screenshots, reviews, pipes
     } else {
-        play(world, o.mode)
+        let audio =
+            audio::wanted(o.sound, audio::over_ssh()).then(|| audio::Audio::start(audio::DEVICE));
+        play(world, o.mode, audio)
     };
     if let Err(e) = result {
         eprintln!("wizard-quest: {e}");
@@ -374,7 +383,7 @@ fn print_once(w: &World, mode: Mode) -> io::Result<()> {
     writeln!(out, "{}", hud(w).trim_end_matches("\x1b[K"))
 }
 
-fn play(mut world: World, mode: Mode) -> io::Result<()> {
+fn play(mut world: World, mode: Mode, audio: Option<audio::Audio>) -> io::Result<()> {
     if let Some((cols, rows)) = term::size() {
         if cols < 80 || rows < 23 {
             let msg = format!("needs a terminal of at least 80x23 (this one is {cols}x{rows})");
@@ -402,6 +411,14 @@ fn play(mut world: World, mode: Mode) -> io::Result<()> {
             next + TICK
         };
         world.tick();
+        if let Some(a) = &audio {
+            a.play(
+                music::SONGS
+                    .iter()
+                    .position(|s| s.id == world.domain().song)
+                    .unwrap_or(0),
+            );
+        }
         let mut buf = String::from("\x1b[H");
         buf.push_str(&scene(&world).to_ansi(mode));
         buf.push_str(&hud(&world));

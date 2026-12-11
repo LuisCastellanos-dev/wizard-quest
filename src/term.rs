@@ -31,7 +31,7 @@ extern "C" {
     fn isatty(fd: i32) -> i32;
     fn poll(fds: *mut PollFd, n: Nfds, timeout_ms: i32) -> i32;
     fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
-    fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
+    pub(crate) fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
 }
 
 #[repr(C)]

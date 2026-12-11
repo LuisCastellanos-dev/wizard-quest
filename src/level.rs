@@ -11,6 +11,8 @@ pub const ROWS: usize = 11; // 44 px: the height of the screen; row 10 is the fl
 
 pub struct Domain {
     pub name: &'static str,
+    /// Id of the song that plays here (`music::by_id`).
+    pub song: &'static str,
     pub map: [&'static str; ROWS],
     /// Enemy kind and top-left corner in pixels; feet rest on a surface.
     pub enemies: &'static [(Kind, i32, i32)],
@@ -21,6 +23,7 @@ pub struct Domain {
 pub const DOMAINS: [Domain; 5] = [
     Domain {
         name: "Laguna del Carpintero",
+        song: "theme",
         map: [
             "          ",
             "          ",
@@ -39,6 +42,7 @@ pub const DOMAINS: [Domain; 5] = [
     },
     Domain {
         name: "Playa Miramar",
+        song: "theme",
         map: [
             "          ",
             "          ",
@@ -57,6 +61,7 @@ pub const DOMAINS: [Domain; 5] = [
     },
     Domain {
         name: "Forgotten Caverns",
+        song: "caverns",
         map: [
             "          ",
             "          ",
@@ -75,6 +80,7 @@ pub const DOMAINS: [Domain; 5] = [
     },
     Domain {
         name: "Hanging Pass",
+        song: "theme",
         map: [
             "          ",
             "          ",
@@ -93,6 +99,7 @@ pub const DOMAINS: [Domain; 5] = [
     },
     Domain {
         name: "Fortress of Ring Zero",
+        song: "theme",
         map: [
             "          ",
             "          ",

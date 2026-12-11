@@ -64,7 +64,7 @@ One commit per step, each with its own gate.
 | F | Domain V-a and V-b, K and X, checkpoint; title screen (`--skip-title`) | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports | |
 | G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | |
 | H1 | Music synthesizer and the main theme; `--render-music` | Lead and bass match the demo recording note for note | Done |
-| H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | |
+| H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | Done |
 | H3 | The other themes and sound effects, and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | |
 | H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | |
 

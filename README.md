@@ -21,6 +21,7 @@ cargo build --release
 ./target/release/wizard-quest --colors=16      # also --colors=24, --colors=256, --ascii
 ./target/release/wizard-quest --domain=3       # start in a given domain (1-5)
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
+./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
 ./target/release/wizard-quest --render-music=caverns.wav --song=caverns   # the caverns
 cargo test
@@ -28,6 +29,11 @@ cargo test
 
 It needs a terminal of at least 80×23. When the output is not a terminal
 it prints a single frame and exits.
+
+Music plays on FreeBSD through `/dev/dsp` (load a sound driver, e.g.
+`snd_hda`, if `cat /dev/sndstat` shows none). Over SSH it is off, since
+the sound would come out of the server. Without `/dev/dsp`, as on most
+Linux systems, the game is silent.
 
 | Key | Action |
 |---|---|

@@ -190,6 +190,11 @@ pub fn wav(samples: &[u8]) -> Vec<u8> {
 /// Every song, for the budget check.
 pub const SONGS: [&Song; 2] = [&THEME, &CAVERNS];
 
+/// The song with this id.
+pub fn by_id(id: &str) -> Option<&'static Song> {
+    SONGS.iter().copied().find(|s| s.id == id)
+}
+
 // The budget is checked when the game is compiled: a soundtrack over
 // 16 KiB does not build.
 const _: () = {
@@ -397,11 +402,19 @@ mod tests {
     }
 
     #[test]
+    fn every_domain_has_a_song() {
+        for d in &crate::level::DOMAINS {
+            assert!(by_id(d.song).is_some(), "{}: no song {:?}", d.name, d.song);
+        }
+        assert_eq!(by_id("caverns").map(|s| s.name), Some("Spectral Mischief"));
+    }
+
+    #[test]
     fn the_cave_answers_three_sixteenths_later() {
         fn unroll(notes: &[u8]) -> Vec<u8> {
             notes
                 .chunks(2)
-                .flat_map(|n| std::iter::repeat(n[0]).take(n[1] as usize))
+                .flat_map(|n| vec![n[0]; n[1] as usize])
                 .collect()
         }
         let lead = unroll(CAVERNS_LEAD);
