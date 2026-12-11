@@ -2,7 +2,8 @@
 //! sixteenths of a pixel so movement stays in integers; everything is
 //! deterministic except decorative ambient creatures.
 
-use crate::level::{Domain, DOMAINS};
+use crate::boss::{Boss, Struck};
+use crate::level::{Domain, Screen, DOMAINS};
 
 pub const VIEW_W: i32 = 80;
 pub const VIEW_H: i32 = 44; // 22 terminal rows
@@ -34,6 +35,12 @@ const FIRE_COOLDOWN: u8 = 7;
 const FIRE_TTL: u8 = 25; // 25 ticks × 3 px = 75 px of range
 const FIRE_STEPS: i32 = 3; // px per tick, one at a time
 pub const STAR_COUNT: usize = 20;
+// Learned in the vestibule of Ring Zero.
+pub const WARD_TICKS: u8 = 12; // 0.4 s shielded from shots and contact
+pub const WARD_COOLDOWN: u8 = 100;
+pub const DASH_TICKS: u8 = 4;
+pub const DASH_COOLDOWN: u8 = 45;
+pub const DASH_SPEED: i32 = 40; // 2.5 px/tick, no protection
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -41,6 +48,8 @@ pub enum Input {
     Right,
     Jump,
     Fire,
+    Ward,
+    Dash,
     Pause,
     Restart,
     Domain(usize),
@@ -81,6 +90,11 @@ pub struct Player {
     /// 0 standing, 1 stride: alternates while walking, stride in the air.
     pub pose: usize,
     pub facing_left: bool,
+    /// False while The Proprietor has the floating platforms switched off.
+    pub solid: bool,
+    pub dash: u8,
+    pub dash_cd: u8,
+    dash_dir: i32,
 }
 
 impl Player {
@@ -96,6 +110,10 @@ impl Player {
             stride: 0,
             pose: 0,
             facing_left: false,
+            solid: true,
+            dash: 0,
+            dash_cd: 0,
+            dash_dir: 1,
         }
     }
 
@@ -115,7 +133,17 @@ impl Player {
     }
 
     fn supported_at(&self, lvl: &Domain, px: i32, feet: i32) -> bool {
-        lvl.supported(px + FEET.0, px + FEET.1, feet)
+        lvl.supported_on(px + FEET.0, px + FEET.1, feet, self.solid)
+    }
+
+    /// Free Passage: a short burst the way he faces. It moves him, it does
+    /// not protect him.
+    fn dash(&mut self) {
+        if self.dash_cd == 0 {
+            self.dash = DASH_TICKS;
+            self.dash_cd = DASH_COOLDOWN;
+            self.dash_dir = if self.facing_left { -1 } else { 1 };
+        }
     }
 
     pub fn grounded(&self, lvl: &Domain) -> bool {
@@ -163,7 +191,14 @@ impl Player {
         } else {
             (self.stride as usize / STRIDE_FRAMES) % 2
         };
-        self.x = (self.x + step * WALK).clamp(0, (lvl.width() - HIT.1) * SUB);
+        self.dash_cd = self.dash_cd.saturating_sub(1);
+        let dx = if self.dash > 0 {
+            self.dash -= 1;
+            self.dash_dir * DASH_SPEED
+        } else {
+            step * WALK
+        };
+        self.x = (self.x + dx).clamp(0, (lvl.width() - HIT.1) * SUB);
         if self.jump && grounded {
             self.vy = -JUMP;
         }
@@ -193,7 +228,6 @@ impl Player {
 pub enum Kind {
     Goblin,
     Orc,
-    Boss,
 }
 
 impl Kind {
@@ -201,20 +235,18 @@ impl Kind {
         match self {
             Kind::Goblin => (8, 8),
             Kind::Orc => (8, 10),
-            Kind::Boss => (12, 12),
         }
     }
     fn hp(self) -> u8 {
         match self {
             Kind::Goblin => 1,
             Kind::Orc => 2,
-            Kind::Boss => 5,
         }
     }
     fn speed(self) -> i32 {
         match self {
             Kind::Goblin => 8, // 0.5 px/tick
-            _ => 4,            // 0.25 px/tick
+            Kind::Orc => 4,    // 0.25 px/tick
         }
     }
 }
@@ -225,9 +257,21 @@ pub struct Enemy {
     pub y: i32,
     pub dir: i32,
     pub hp: u8,
+    /// Right edge of its patrol, in pixels.
+    limit: i32,
 }
 
 impl Enemy {
+    pub fn new(kind: Kind, x: i32, y: i32, dir: i32, limit: i32) -> Self {
+        Enemy {
+            kind,
+            x: x * SUB,
+            y,
+            dir,
+            hp: kind.hp(),
+            limit,
+        }
+    }
     pub fn x(&self) -> i32 {
         self.x.div_euclid(SUB)
     }
@@ -248,7 +292,7 @@ impl Enemy {
         let nx = self.x + self.dir * self.kind.speed();
         let x = nx.div_euclid(SUB);
         let front = if self.dir > 0 { x + w - 1 } else { x };
-        let edge = x < 0 || x + w > dom.width();
+        let edge = x < 0 || x + w > self.limit;
         if edge || !dom.supported(front, front + 1, self.y + h) {
             self.dir = -self.dir;
         } else {
@@ -411,9 +455,15 @@ pub struct World {
     pub fireballs: [Fireball; FIRE_POOL],
     pub taken: [bool; 2],
     pub lives: u8,
+    /// Lives on entering the screen: a retry in the arena starts with these.
+    pub entry_lives: u8,
     pub status: Status,
     pub sky: [Star; STAR_COUNT],
     pub ambient: Ambient,
+    /// Only in the arena.
+    pub boss: Option<Boss>,
+    pub ward: u8,
+    pub ward_cd: u8,
     invulnerable: u8,
     cooldown: u8,
 }
@@ -427,20 +477,18 @@ impl World {
             enemies: DOMAINS[d]
                 .enemies
                 .iter()
-                .map(|&(kind, x, y)| Enemy {
-                    kind,
-                    x: x * SUB,
-                    y,
-                    dir: -1,
-                    hp: kind.hp(),
-                })
+                .map(|&(kind, x, y)| Enemy::new(kind, x, y, -1, DOMAINS[d].width()))
                 .collect(),
             fireballs: [Fireball::default(); FIRE_POOL],
             taken: [false; 2],
             lives: START_LIVES,
+            entry_lives: START_LIVES,
             status: Status::Playing,
             sky: stars(d),
             ambient: Ambient::new(d),
+            boss: (DOMAINS[d].screen == Screen::Arena).then(Boss::new),
+            ward: 0,
+            ward_cd: 0,
             invulnerable: 0,
             cooldown: 0,
         }
@@ -455,14 +503,32 @@ impl World {
         self.invulnerable == 0 || self.t % 4 < 2
     }
 
+    /// Enter screen `d` carrying `lives`.
+    fn enter(&mut self, d: usize, lives: u8) {
+        *self = World::new(d);
+        (self.lives, self.entry_lives) = (lives, lives);
+    }
+
+    pub fn spells(&self) -> bool {
+        self.domain().screen != Screen::Quest
+    }
+
     pub fn press(&mut self, k: Input) {
         match (k, self.status) {
             (Input::Restart, Status::Won) => *self = World::new(0), // play again from the start
+            // The checkpoint: a retry in the arena keeps domains I-IV and
+            // the lives the Wizard came in with.
+            (Input::Restart, _) if self.boss.is_some() => self.enter(self.d, self.entry_lives),
             (Input::Restart, _) => *self = World::new(self.d),
             (Input::Domain(d), _) if d < DOMAINS.len() => *self = World::new(d),
             (Input::Pause, Status::Playing) => self.status = Status::Paused,
             (Input::Pause, Status::Paused) => self.status = Status::Playing,
             (Input::Fire, Status::Playing) => self.fire(),
+            (Input::Ward, Status::Playing) if self.spells() && self.ward_cd == 0 => {
+                (self.ward, self.ward_cd) = (WARD_TICKS, WARD_COOLDOWN)
+            }
+            (Input::Dash, Status::Playing) if self.spells() => self.player.dash(),
+            (Input::Ward | Input::Dash, _) => {}
             (_, Status::Playing) => self.player.press(k),
             _ => {}
         }
@@ -485,6 +551,13 @@ impl World {
                 origin: fx,
             };
             self.cooldown = FIRE_COOLDOWN;
+        }
+    }
+
+    /// A hit from an enemy or a shot; nothing while blinking or warded.
+    fn hurt(&mut self) {
+        if self.invulnerable == 0 && self.ward == 0 {
+            self.lose_life();
         }
     }
 
@@ -511,6 +584,9 @@ impl World {
         }
         self.invulnerable = self.invulnerable.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
+        self.ward = self.ward.saturating_sub(1);
+        self.ward_cd = self.ward_cd.saturating_sub(1);
+        self.player.solid = self.boss.as_ref().is_none_or(|b| b.platforms_off == 0);
         self.player.tick(dom);
 
         if self.player.pos().1 >= VIEW_H {
@@ -519,15 +595,13 @@ impl World {
         }
 
         let body = self.player.hitbox();
+        let mut touched = false;
         for e in self.enemies.iter_mut().filter(|e| e.hp > 0) {
             e.patrol(dom);
-            if self.invulnerable == 0 && e.rect().hits(&body) {
-                self.lives = self.lives.saturating_sub(1);
-                self.invulnerable = INVULNERABLE;
-            }
+            touched |= e.rect().hits(&body);
         }
-        if self.lives == 0 {
-            self.status = Status::GameOver;
+        if touched {
+            self.hurt();
         }
 
         for f in self.fireballs.iter_mut().filter(|f| f.ttl > 0) {
@@ -547,6 +621,11 @@ impl World {
                     w: 3,
                     h: 3,
                 };
+                // Locks first, then minions, then the boss himself.
+                if self.boss.as_mut().is_some_and(|b| b.strike_lock(&r)) {
+                    f.ttl = 0;
+                    break;
+                }
                 if let Some(e) = self
                     .enemies
                     .iter_mut()
@@ -556,7 +635,27 @@ impl World {
                     f.ttl = 0;
                     break;
                 }
+                if let Some(s) = self.boss.as_mut().and_then(|b| b.strike_body(&r)) {
+                    f.ttl = 0;
+                    if matches!(s, Struck::NextPhase | Struck::Defeated) {
+                        self.enemies.clear();
+                    }
+                    break;
+                }
             }
+        }
+
+        if let Some(b) = &mut self.boss {
+            if b.defeated() {
+                self.fireballs = [Fireball::default(); FIRE_POOL];
+                self.status = Status::Won;
+                return;
+            }
+            let shot = b.tick(body, self.player.pos().0, &mut self.enemies);
+            if shot || Boss::body().hits(&body) {
+                self.hurt();
+            }
+            return; // no cauldrons and no door in the arena
         }
 
         for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
@@ -566,7 +665,8 @@ impl World {
         }
 
         // The door opens only when its domain is free.
-        let free = self.taken.iter().all(|&t| t) && self.enemies.iter().all(|e| e.hp == 0);
+        let free = self.taken[..dom.cauldrons.len()].iter().all(|&t| t)
+            && self.enemies.iter().all(|e| e.hp == 0);
         if free
             && (Rect {
                 x: DOOR.0,
@@ -576,13 +676,7 @@ impl World {
             })
             .hits(&body)
         {
-            if self.d + 1 == DOMAINS.len() {
-                self.status = Status::Won;
-            } else {
-                let lives = self.lives;
-                *self = World::new(self.d + 1);
-                self.lives = lives;
-            }
+            self.enter(self.d + 1, self.lives);
         }
     }
 }
@@ -590,6 +684,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::boss;
 
     /// Highest point reached by a standing jump, in px above the feet.
     fn jump_height() -> i32 {
@@ -633,7 +728,7 @@ mod tests {
             for (_, y) in d.surfaces() {
                 assert!(40 - y <= reach, "{}: platform at y={y}", d.name);
             }
-            for &(_, y) in &d.cauldrons {
+            for &(_, y) in d.cauldrons {
                 // The Wizard's head must reach the cauldron from the floor.
                 assert!(40 - H - reach < y + 5, "{}: cauldron at y={y}", d.name);
             }
@@ -770,12 +865,12 @@ mod tests {
         w.player = Player::new(DOOR.0 - 2, 24);
         w.tick();
         assert_eq!((w.d, w.lives), (2, 2), "next domain keeps the lives left");
-        let mut last = World::new(4);
-        last.taken = [true; 2];
-        last.enemies.iter_mut().for_each(|e| e.hp = 0);
-        last.player = Player::new(DOOR.0 - 2, 24);
-        last.tick();
-        assert_eq!(last.status, Status::Won);
+        let mut hall = World::new(4);
+        hall.lives = 1;
+        hall.player = Player::new(DOOR.0 - 2, 24);
+        hall.tick();
+        assert_eq!((hall.d, hall.lives), (5, 1), "the vestibule door is open");
+        assert_eq!(hall.entry_lives, 1);
     }
 
     #[test]
@@ -815,5 +910,153 @@ mod tests {
                 );
             }
         }
+    }
+
+    // ------------------------------------------------- Ring Zero and the arena
+
+    const ARENA: usize = 5;
+
+    /// Everything that decides how the fight goes on.
+    fn snapshot(w: &World) -> impl PartialEq + std::fmt::Debug {
+        (
+            (w.t, w.lives, w.ward, w.ward_cd, w.status),
+            (w.player.pos(), w.player.dash, w.player.dash_cd),
+            w.boss.clone(),
+            w.enemies
+                .iter()
+                .map(|e| (e.x, e.y, e.hp))
+                .collect::<Vec<_>>(),
+            w.fireballs.map(|f| (f.x, f.y, f.ttl)),
+        )
+    }
+
+    #[test]
+    fn ward_and_dash_are_learned_in_ring_zero() {
+        let mut w = World::new(0);
+        w.press(Input::Ward);
+        w.press(Input::Dash);
+        assert_eq!((w.ward, w.player.dash), (0, 0), "not before Ring Zero");
+        for d in [4, ARENA] {
+            let mut w = World::new(d);
+            w.press(Input::Ward);
+            w.press(Input::Dash);
+            assert_eq!((w.ward, w.player.dash), (WARD_TICKS, DASH_TICKS));
+        }
+    }
+
+    #[test]
+    fn ward_blocks_hits_until_it_fades() {
+        let mut w = World::new(ARENA);
+        w.press(Input::Ward);
+        w.hurt();
+        assert_eq!(w.lives, START_LIVES);
+        for _ in 0..WARD_TICKS {
+            w.tick();
+        }
+        w.press(Input::Ward); // still cooling down
+        assert_eq!(w.ward, 0);
+        w.hurt();
+        w.hurt(); // blinking
+        assert_eq!(w.lives, START_LIVES - 1);
+    }
+
+    #[test]
+    fn dash_moves_fast_but_does_not_protect() {
+        let mut w = World::new(ARENA);
+        let x = w.player.x;
+        w.press(Input::Dash);
+        w.tick();
+        assert_eq!(w.player.x - x, DASH_SPEED);
+        let cd = w.player.dash_cd;
+        w.press(Input::Dash);
+        w.tick();
+        assert_eq!(w.player.dash_cd, cd - 1, "the cooldown is not reset");
+        w.hurt();
+        assert_eq!(w.lives, START_LIVES - 1);
+    }
+
+    #[test]
+    fn switched_off_platforms_drop_the_wizard() {
+        let mut w = World::new(ARENA);
+        w.player = Player::new(20, 12); // on the left platform
+        w.tick();
+        assert!(w.player.grounded(w.domain()));
+        w.boss.as_mut().unwrap().platforms_off = 10;
+        for _ in 0..30 {
+            w.tick();
+        }
+        assert_eq!(w.player.pos().1, 24, "down on the floor");
+    }
+
+    #[test]
+    fn the_wizard_drops_through_the_gap_between_the_platforms() {
+        let mut w = World::new(ARENA);
+        w.player = Player::new(26, 12); // feet at x 30-31, edge of the left platform
+        w.tick();
+        assert!(w.player.grounded(w.domain()));
+        w.press(Input::Right);
+        for _ in 0..40 {
+            w.tick();
+        }
+        assert_eq!(w.player.pos().1, 24, "fell through the 8 px gap");
+    }
+
+    #[test]
+    fn touching_the_proprietor_hurts() {
+        let mut w = World::new(ARENA);
+        w.player = Player::new(boss::AT.0 - 6, 24);
+        w.tick();
+        assert_eq!(w.lives, START_LIVES - 1);
+    }
+
+    /// A whole fight on the real world, twice with the same keys: the same
+    /// fight both times, and fireballs from the start win it.
+    #[test]
+    fn the_fight_is_deterministic_and_winnable() {
+        let mut a = World::new(ARENA);
+        let mut b = World::new(ARENA);
+        let mut won = false;
+        for t in 0..20_000u32 {
+            for w in [&mut a, &mut b] {
+                w.lives = START_LIVES; // only the outcome of the boss matters here
+                w.press(Input::Fire);
+                if t % 97 == 0 {
+                    w.press(Input::Ward);
+                }
+                if t % 50 == 0 {
+                    w.press(Input::Jump);
+                }
+                w.tick();
+                assert!(w.fireballs.iter().filter(|f| f.ttl > 0).count() <= FIRE_POOL);
+                assert!(w.enemies.iter().filter(|e| e.hp > 0).count() <= boss::MAX_MINIONS);
+            }
+            assert_eq!(snapshot(&a), snapshot(&b), "tick {t}");
+            if a.status == Status::Won {
+                won = true;
+                break;
+            }
+        }
+        assert!(won, "the boss can be beaten");
+        assert!(a.boss.as_ref().unwrap().defeated());
+    }
+
+    #[test]
+    fn a_retry_resets_the_boss_and_keeps_the_entry_lives() {
+        let mut w = World::new(4);
+        w.lives = 2;
+        w.player = Player::new(DOOR.0 - 2, 24);
+        w.tick();
+        assert_eq!((w.d, w.lives), (ARENA, 2));
+        w.boss = Some(Boss::at_phase(3));
+        while w.status != Status::GameOver {
+            w.invulnerable = 0;
+            w.hurt();
+        }
+        let t = w.t;
+        w.tick();
+        assert_eq!(w.t, t, "nothing moves after the defeat");
+        w.press(Input::Restart);
+        assert_eq!((w.d, w.lives, w.status), (ARENA, 2, Status::Playing));
+        assert_eq!(w.boss, Some(Boss::new()));
     }
 }

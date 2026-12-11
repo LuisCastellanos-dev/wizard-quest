@@ -1,29 +1,47 @@
-//! The five domains. Each map character is an 8×4 px cell: `#` floor,
-//! `=` floating platform. Row 10 is the floor line (y = 40 px). Enemies and
-//! cauldrons are placed in pixels; every domain shares the start position
-//! and the door.
+//! The five domains, on six screens: the fifth domain, the Fortress of
+//! Ring Zero, has a vestibule and the arena of The Proprietor. Each map
+//! character is an 8×4 px cell: `#` floor, `=` floating platform. Row 10
+//! is the floor line (y = 40 px). Enemies and cauldrons are placed in
+//! pixels; every screen shares the start position and the door.
 
 use crate::game::Kind;
 
 pub const CELL_W: i32 = 8;
 pub const CELL_H: i32 = 4;
 pub const ROWS: usize = 11; // 44 px: the height of the screen; row 10 is the floor
+pub const FLOOR_ROW: i32 = 10;
+
+/// What a screen asks of the Wizard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    /// Take the cauldrons, clear the enemies, leave by the door.
+    Quest,
+    /// No enemies; the door is open. Ward (K) and Dash (X) are learned here.
+    Vestibule,
+    /// The Proprietor. No door: the fight ends the game.
+    Arena,
+}
 
 pub struct Domain {
     pub name: &'static str,
     /// Id of the song that plays here (`music::by_id`).
     pub song: &'static str,
+    /// Index of the background in `art::BACKGROUNDS`.
+    pub art: usize,
+    pub screen: Screen,
     pub map: [&'static str; ROWS],
     /// Enemy kind and top-left corner in pixels; feet rest on a surface.
     pub enemies: &'static [(Kind, i32, i32)],
     /// Top-left corner of each 5×5 cauldron, in pixels.
-    pub cauldrons: [(i32, i32); 2],
+    pub cauldrons: &'static [(i32, i32)],
 }
 
-pub const DOMAINS: [Domain; 5] = [
+pub const DOMAINS: [Domain; 6] = [
     Domain {
         name: "Laguna del Carpintero",
         song: "theme",
+        art: 0,
+        screen: Screen::Quest,
         map: [
             "          ",
             "          ",
@@ -38,11 +56,13 @@ pub const DOMAINS: [Domain; 5] = [
             "### ### ##",
         ],
         enemies: &[(Kind::Goblin, 50, 32)],
-        cauldrons: [(17, 22), (49, 22)],
+        cauldrons: &[(17, 22), (49, 22)],
     },
     Domain {
         name: "Playa Miramar",
         song: "theme",
+        art: 1,
+        screen: Screen::Quest,
         map: [
             "          ",
             "          ",
@@ -57,11 +77,13 @@ pub const DOMAINS: [Domain; 5] = [
             "#### #####",
         ],
         enemies: &[(Kind::Goblin, 24, 32), (Kind::Orc, 63, 30)],
-        cauldrons: [(19, 22), (52, 26)],
+        cauldrons: &[(19, 22), (52, 26)],
     },
     Domain {
         name: "Forgotten Caverns",
         song: "caverns",
+        art: 2,
+        screen: Screen::Quest,
         map: [
             "          ",
             "          ",
@@ -76,11 +98,13 @@ pub const DOMAINS: [Domain; 5] = [
             "##########",
         ],
         enemies: &[(Kind::Orc, 26, 30), (Kind::Goblin, 60, 32)],
-        cauldrons: [(19, 22), (43, 18)],
+        cauldrons: &[(19, 22), (43, 18)],
     },
     Domain {
         name: "Hanging Pass",
         song: "theme",
+        art: 3,
+        screen: Screen::Quest,
         map: [
             "          ",
             "          ",
@@ -95,11 +119,13 @@ pub const DOMAINS: [Domain; 5] = [
             "### ### ##",
         ],
         enemies: &[(Kind::Goblin, 39, 32), (Kind::Orc, 67, 30)],
-        cauldrons: [(18, 22), (45, 22)],
+        cauldrons: &[(18, 22), (45, 22)],
     },
     Domain {
         name: "Fortress of Ring Zero",
         song: "theme",
+        art: 4,
+        screen: Screen::Vestibule,
         map: [
             "          ",
             "          ",
@@ -113,8 +139,30 @@ pub const DOMAINS: [Domain; 5] = [
             "          ",
             "##########",
         ],
-        enemies: &[(Kind::Orc, 29, 30), (Kind::Boss, 63, 28)],
-        cauldrons: [(18, 22), (44, 22)],
+        enemies: &[],
+        cauldrons: &[],
+    },
+    // The arena: the platforms leave an 8 px gap (x 32-39) to drop through.
+    Domain {
+        name: "Ring Zero: The Proprietor",
+        song: "theme",
+        art: 4,
+        screen: Screen::Arena,
+        map: [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "  == ==   ",
+            "          ",
+            "          ",
+            "##########",
+        ],
+        enemies: &[],
+        cauldrons: &[],
     },
 ];
 
@@ -135,7 +183,14 @@ impl Domain {
 
     /// Is there a surface right below `feet` anywhere in pixel columns `x0..x1`?
     pub fn supported(&self, x0: i32, x1: i32, feet: i32) -> bool {
+        self.supported_on(x0, x1, feet, true)
+    }
+
+    /// Same, but floating platforms count only if `platforms` is true: in
+    /// the arena The Proprietor switches them off for a while.
+    pub fn supported_on(&self, x0: i32, x1: i32, feet: i32, platforms: bool) -> bool {
         feet.rem_euclid(CELL_H) == 0
+            && (platforms || feet / CELL_H == FLOOR_ROW)
             && (x0.div_euclid(CELL_W)..=(x1 - 1).div_euclid(CELL_W))
                 .any(|c| self.is_surface(c, feet / CELL_H))
     }
@@ -171,7 +226,6 @@ impl Domain {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const FLOOR_ROW: i32 = 10;
 
     #[test]
     fn maps_are_well_formed() {

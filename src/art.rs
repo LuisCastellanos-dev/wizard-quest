@@ -69,21 +69,6 @@ pub static ORC: Sprite<8, 10> = decode([
     b"666..666",
 ]);
 
-pub static BOSS: Sprite<12, 12> = decode([
-    b"...DDDDDD...",
-    b"..DDBBBBDD..",
-    b".DDBBBBBBDD.",
-    b"DDBF0BB0FBDD",
-    b"DDBBBBBBBBDD",
-    b".DDBBFFBBDD.",
-    b"..DDDDDDDD..",
-    b".DD666666DD.",
-    b"DDD666666DDD",
-    b"DD.666666.DD",
-    b"D..66..66..D",
-    b"..666..666..",
-]);
-
 pub static BAT_0: Sprite<7, 4> = decode([
     b"D.....D",
     b"DD.D.DD",
@@ -218,7 +203,6 @@ pub static FIREBALL_2: Sprite<3, 3> = decode([
 // The final boss, its locks, its shots and the Wizard's new effects.
 
 /// Phase 1, Access Denied: hooded purple sorcerer, golden lock on the chest.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static PROPRIETOR: Sprite<16, 24> = decode([
     b".......D........",
     b"......DDD.......",
@@ -246,7 +230,6 @@ pub static PROPRIETOR: Sprite<16, 24> = decode([
     b"..EEE..EEE......",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static PROPRIETOR_CAST: Sprite<16, 24> = decode([
     b".......D........",
     b"......DDD.......",
@@ -275,7 +258,6 @@ pub static PROPRIETOR_CAST: Sprite<16, 24> = decode([
 ]);
 
 /// Phase 2, Vendor Lock-In: the orange chain of the lock spreads.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static LOCKIN: Sprite<16, 24> = decode([
     b".......D........",
     b"......DDD.......",
@@ -303,7 +285,6 @@ pub static LOCKIN: Sprite<16, 24> = decode([
     b"..EEE..EEE......",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static LOCKIN_CAST: Sprite<16, 24> = decode([
     b".......D........",
     b"......DDD.......",
@@ -332,7 +313,6 @@ pub static LOCKIN_CAST: Sprite<16, 24> = decode([
 ]);
 
 /// Phase 3, Kernel Panic: consumed in red.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static PANIC: Sprite<16, 24> = decode([
     b".......B........",
     b"......BBB.......",
@@ -360,7 +340,6 @@ pub static PANIC: Sprite<16, 24> = decode([
     b"..666..666......",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static PANIC_CAST: Sprite<16, 24> = decode([
     b".......B........",
     b"......BBB.......",
@@ -389,7 +368,6 @@ pub static PANIC_CAST: Sprite<16, 24> = decode([
 ]);
 
 /// One of the three golden locks of the shield, whole and broken.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static LOCK: Sprite<7, 9> = decode([
     b"..777..",
     b".7...7.",
@@ -402,7 +380,6 @@ pub static LOCK: Sprite<7, 9> = decode([
     b".......",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static LOCK_BROKEN: Sprite<7, 9> = decode([
     b".7...7.",
     b"..7.7..",
@@ -417,14 +394,12 @@ pub static LOCK_BROKEN: Sprite<7, 9> = decode([
 
 /// Boss shots: Hex (phases 1-2, purple and red) and Panic (phase 3, red with a
 /// dark center). Different silhouettes from the fireball and from each other.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static HEX_BOLT: Sprite<3, 3> = decode([
     b".D.",
     b"DBD",
     b".D.",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static PANIC_BOLT: Sprite<3, 3> = decode([
     b"BBB",
     b"B0B",
@@ -433,7 +408,6 @@ pub static PANIC_BOLT: Sprite<3, 3> = decode([
 
 /// Open Ward (K) around the Wizard, and the shatter flash of a shot spent
 /// against the shield.
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static WARD: Sprite<7, 5> = decode([
     b".3...3.",
     b"3.....3",
@@ -442,7 +416,6 @@ pub static WARD: Sprite<7, 5> = decode([
     b".3...3.",
 ]);
 
-#[allow(dead_code)] // used by the boss (roadmap step E)
 pub static SHATTER: Sprite<7, 5> = decode([
     b"A.....A",
     b"..A.A..",

@@ -54,6 +54,7 @@ the code wins: fix the manual. Values marked *(tested)* are checked by
 21. [Quick reference: all values](#21-quick-reference-all-values)
 22. [Glossary](#22-glossary)
 23. [Music](#23-music)
+24. [The Proprietor](#24-the-proprietor)
 
 ---
 
@@ -177,8 +178,11 @@ This one fact shapes the controls of the whole game.
   fireball is free.
 - **Arrow keys** arrive as three bytes (`ESC [ A/C/D`) and are decoded
   from the same read (`term::parse`). A lone `Esc` quits.
-- **Other keys:** `p` pause, `r` restart the domain, `1`–`5` jump to a
-  domain, `q` or Ctrl-C quit.
+- **Ring Zero keys:** `k` Open Ward and `x` Free Passage (section 24),
+  only in the Fortress of Ring Zero.
+- **Other keys:** `p` pause, `r` restart the domain (in the arena: retry
+  the fight), `1`–`6` jump to a screen (`6` is the arena), `q` or Ctrl-C
+  quit.
 
 **Consequence: no variable jump height.** Many platformers let you tap
 for a short hop and hold for a high jump. That needs key releases, which
@@ -523,14 +527,15 @@ be seen. On the sand it reads clearly.
 
 ### What it is
 
-Each domain has one or two enemies. They patrol the floor, turn around at
-ledges and at the screen edge, and hurt the Wizard on contact.
+Each of the first four domains has one or two enemies. They patrol the
+floor, turn around at ledges and at the screen edge, and hurt the Wizard
+on contact. In the arena The Proprietor summons the same goblins and orcs
+(section 24).
 
 | Kind | Size | Hit points | Speed | Story |
 |------|------|------------|-------|-------|
 | Goblin | 8 × 8 | 1 | 8 sub/tick (0.5 px/tick) | Zombie process |
 | Orc | 8 × 10 | 2 | 4 (0.25 px/tick) | Orphan process |
-| Boss | 12 × 12 | 5 | 4 (0.25 px/tick) | Placeholder for The Proprietor (see ROADMAP.md) |
 
 ### How it works
 
@@ -540,8 +545,8 @@ Every tick, for each living enemy (`Enemy::patrol`):
 2. Turn around if the body would leave the screen, **or** if there is no
    ground under the front foot (**ledge detection**).
 3. Otherwise move.
-4. If the Wizard is not blinking and his hitbox touches the enemy, he
-   loses a life and blinks for 30 ticks.
+4. If the Wizard is not blinking or warded and his hitbox touches the
+   enemy, he loses a life and blinks for 30 ticks.
 
 ```
    enemy →     checks under this pixel
@@ -562,8 +567,8 @@ Enemies are drawn facing their walking direction.
 
 | Value | Where | Current | Safe range | Too low | Too high |
 |-------|-------|---------|------------|---------|----------|
-| Speeds | `Kind::speed` | 8 / 4 / 4 | 2–16 | Static | Unavoidable on short floors |
-| Hit points | `Kind::hp` | 1 / 2 / 5 | — | — | The boss fight drags |
+| Speeds | `Kind::speed` | 8 / 4 | 2–16 | Static | Unavoidable on short floors |
+| Hit points | `Kind::hp` | 1 / 2 | — | — | Fireball spam |
 | Invulnerability | `INVULNERABLE` | 30 ticks | 15–60 | Several lives lost at once | Walk through enemies |
 
 ### Try it
@@ -777,12 +782,13 @@ average: N = 30 → once a second, N = 90 → every 3 s.
 | Rule | Value |
 |------|-------|
 | Lives at the start | 3 (`START_LIVES`) |
-| Lose a life | Touching an enemy, or falling below the screen |
+| Lose a life | Touching an enemy, a shot or The Proprietor, or falling below the screen |
 | After losing a life | Blink and invulnerability for 30 ticks |
-| To finish a domain | Collect both cauldrons, defeat every enemy, then touch the door at (72, 32) *(tested)* |
+| To finish domains I–IV | Collect both cauldrons, defeat every enemy, then touch the door at (72, 32) *(tested)* |
 | Next domain | Starts fresh but keeps the lives left *(tested)* |
-| Last domain | Winning opens the epilogue (section 16) |
-| Game over | 0 lives; `r` restarts the domain |
+| Domain V | Two screens: the vestibule, whose door is open, and the arena, which has no door (section 24) |
+| Last screen | Defeating The Proprietor opens the epilogue *(tested)* |
+| Game over | 0 lives; `r` restarts the domain with 3 lives. In the arena, `r` retries the fight with the lives the Wizard came in with *(tested)* |
 
 | Value | Where | Current |
 |-------|-------|---------|
@@ -888,7 +894,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `platforms_and_cauldrons_are_within_reach` | Every platform and cauldron can be reached with that jump |
 | `every_enemy_can_be_hit_from_the_floor` | No enemy is out of the fireball's reach |
 | `enemies_never_leave_their_ground` | 1,000 ticks of patrol, feet always on a surface |
-| `door_opens_only_when_the_domain_is_free` | The door rule, lives carried over, victory in Ring Zero |
+| `door_opens_only_when_the_domain_is_free` | The door rule, lives carried over, the vestibule's open door |
 | `pit_costs_a_life_and_returns_to_start` | Falling out of the screen |
 | `walking_into_a_pit_falls_and_ledges_need_the_feet` | Pits swallow a walking Wizard; no standing on a ledge's last pixel |
 | `fireballs_are_bounded_and_hit_points_count` | Pool of 2; an orc takes two hits |
@@ -912,6 +918,16 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `walking_alternates_poses` | Legs move while walking, stand still otherwise |
 | `every_domain_draws_valid_indices`, `art_is_valid` | Only palette indices 0–15 reach the screen |
 | `maps_are_well_formed`, `parses_arrows_letters_and_quit`, `decodes_symbols` | Map syntax, keyboard decoding, sprite decoding |
+| `shield_holds_until_the_three_locks_break`, `shield_flash_is_visual_and_fades` | No damage through the shield; it flashes and fades |
+| `phases_follow_health_down_to_defeat` | 8 → 5 → 2 → 0, clean phase changes |
+| `warning_comes_before_the_attack`, `lanes_alternate_and_panic_never_walls_both` | Every attack is announced; no unavoidable wall of shots |
+| `minions_spawn_away_from_the_wizard_two_at_most` | Minions appear on the far side, never more than two |
+| `ward_and_dash_are_learned_in_ring_zero`, `ward_blocks_hits_until_it_fades`, `dash_moves_fast_but_does_not_protect` | The two new spells |
+| `switched_off_platforms_drop_the_wizard`, `the_wizard_drops_through_the_gap_between_the_platforms` | Vendor Lock-In's trap; the 8 px gap really is a gap |
+| `touching_the_proprietor_hurts` | Contact with the boss costs a life |
+| `the_fight_is_deterministic_and_winnable` | A whole fight on the real world, twice: identical, and won |
+| `a_retry_resets_the_boss_and_keeps_the_entry_lives` | The checkpoint at the arena door |
+| `every_phase_draws_valid_indices_and_warns`, `the_shield_flashes_white_when_hit`, `hud_fits_eighty_columns` | The arena on screen |
 
 ---
 
@@ -935,7 +951,8 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | Jumps too floaty | Raise `GRAVITY` and `JUMP` together (section 5) |
 | Can't reach a platform | Raise `JUMP`, or lower the platform |
 | Enemies too easy | Raise goblin speed or orc hit points |
-| Boss fight drags | Lower boss hit points or the fireball cooldown |
+| Boss fight drags | Lower `boss::HP`, or shorten the attack periods |
+| Boss fight unfair | Lengthen the warnings (`boss::warning`) or `WARD_COOLDOWN` |
 | Fireball spam | Raise the cooldown or set the pool to 1 |
 | Bats look nervous | Raise their wave `div` |
 | Sky too busy | Lower the star count or the bright window |
@@ -989,8 +1006,8 @@ creatures), t = ticks (about 30 per s).
 | Flap length / chance | 18, 1 in 60 | t | literal | 8 |
 | Crab / raccoon speed | ASUB/2, ASUB/4 | sub/t | literal | 9 |
 | Rest chance / length | 1 in 90, 20–49 | t | literal | 9 |
-| Enemy speed | 8 / 4 / 4 | sub/t | `Kind::speed` | 10 |
-| Hit points | 1 / 2 / 5 | — | `Kind::hp` | 10 |
+| Enemy speed | 8 / 4 | sub/t | `Kind::speed` | 10 |
+| Hit points | 1 / 2 | — | `Kind::hp` | 10 |
 | Fireball pool | 2 | count | `FIRE_POOL` | 11 |
 | Fireball cooldown | 7 | t | `FIRE_COOLDOWN` | 11 |
 | Fireball lifetime | 25 | t | `FIRE_TTL` | 11 |
@@ -1000,6 +1017,13 @@ creatures), t = ticks (about 30 per s).
 | Lives | 3 | — | `START_LIVES` | 15 |
 | Sample rate | 22 050 | Hz | `music::RATE` | 23 |
 | Soundtrack budget | 16 | KiB | `music::BUDGET` | 23 |
+| Boss health / phase thresholds | 8 / 5 / 2 | — | `boss::HP`, `PHASE_2_HP`, `PHASE_3_HP` | 24 |
+| Attack period / warning | 76/18, 60/16, 42/12 | t | `boss::period`, `boss::warning` | 24 |
+| Platforms off | 24 | t | `boss::PLATFORMS_OFF` | 24 |
+| Shot pool / lifetime | 6 / 55 | count, t | `boss::MAX_SHOTS`, `SHOT_TTL` | 24 |
+| Minions alive | 2 | count | `boss::MAX_MINIONS` | 24 |
+| Ward / cooldown | 12 / 100 | t | `WARD_TICKS`, `WARD_COOLDOWN` | 24 |
+| Dash / cooldown / speed | 4 / 45 / 40 | t, t, sub/t | `DASH_TICKS`, `DASH_COOLDOWN`, `DASH_SPEED` | 24 |
 
 ---
 
@@ -1153,3 +1177,95 @@ climbs A, B♭, B, C♯ back to D.
 | Sample rate | `RATE` | 22 050 Hz | Dull, aliasing | More CPU and bytes per second |
 | Voice volume | `Voice::volume` | 44 / 10 / 40 | Voice lost in the mix | Clipping when voices add up (keep the sum under 127) |
 | Tempo | `Song::bpm` | 144 (theme), 100 (caverns) | Drags | Frantic |
+
+---
+
+## 24. The Proprietor
+
+### What it is
+
+The Fortress of Ring Zero, domain V, has two screens. The **vestibule**
+has no enemies and no cauldrons; its door is open. There the Wizard
+learns two spells for the last fight. The **arena** is the fight with
+The Proprietor, Lord of the Closed Source (the story is in `LORE.md`). It
+has no door: defeating him opens the epilogue.
+
+The boss stands still at the right of the arena (x 62, 16 × 24) and goes
+through three phases as he loses health:
+
+| Phase | Health | Attack every / warning | What he does |
+|---|---|---|---|
+| Access Denied | 8–6 | 76 / 18 ticks | Three locks hold a shield over him. One shot per attack, low lane then high lane |
+| Vendor Lock-In | 5–3 | 60 / 16 ticks | A shot, the floating platforms switched off for 24 ticks, and a goblin or an orc |
+| Kernel Panic | 2–1 | 42 / 12 ticks | Two shots in the same lane, the first faster; gray fragments drift across the sky |
+
+### How it works
+
+**The shield.** While any of the three locks (x 22, 37 and 51, on the
+floor) holds, a fireball at the body only flashes the shield white for 6
+ticks. A fireball breaks a lock with one hit. A fireball checks, in
+order: locks, minions, the boss *(tested)*.
+
+**The attack clock.** It counts up to the phase's period. In the last
+ticks (the warning) the boss raises his hands and a dotted line marks
+the lane of the coming shot; the line is harmless. Then he shoots. The
+lanes alternate: low (y 34, jump it) and high (y 18, stay on the floor).
+In Kernel Panic the second shot follows in the **same** lane, never the
+other: both lanes at once would be a wall nobody can dodge *(tested)*.
+Shots are 3 × 3, move one pixel at a time like fireballs, and live 55
+ticks; a full pool of six skips the shot.
+
+**Vendor Lock-In.** Before the attack the tops of the floating platforms
+turn orange. When it lands, the platforms are switched off for 24 ticks:
+only a dotted outline is left and the Wizard falls through to the floor
+*(tested)*. A goblin or an orc appears on the side away from the Wizard
+and walks toward him; at most two are alive, and none appears where
+another stands. Minions are the same goblins and orcs as in domains
+I–IV.
+
+**A new phase starts clean.** The attack clock restarts, shots and
+minions vanish and the platforms come back. Nothing from the last phase
+carries over.
+
+**The Wizard's spells**, from the vestibule on:
+
+| Key | Spell | Effect | Lasts | Cooldown |
+|---|---|---|---|---|
+| `k` | Open Ward | No hit from shots, minions or the boss | 12 ticks (0.4 s) | 100 ticks |
+| `x` | Free Passage | A dash the way he faces, 2.5 px/tick | 4 ticks (10 px) | 45 ticks |
+
+The dash moves him; it does not protect him *(tested)*. The HUD shows
+when each spell is ready again.
+
+**Lives and retry.** The Wizard brings the lives he has left. Touching
+the boss, a shot or a minion costs a life, with the usual 30 ticks of
+blinking. At 0 lives, `r` retries the fight from the arena door with the
+lives he came in with, and a fresh boss; domains I–IV stay done
+*(tested)*.
+
+**The gap.** The two platforms leave 8 px between them (x 32–39). The
+Wizard stands on the middle of his feet (section 6), so he drops through
+it *(tested)*.
+
+### On screen
+
+The boss's health is a row of red squares in the top-left corner; a
+cream line under it means the shield is up. Each phase has its own
+form, idle and casting. Broken locks stay on the floor, open. The ward
+draws a small rune and cyan dots around the Wizard. The music is the
+main theme until *The Last Spell* is written.
+
+### Tuning
+
+| Value | Where | Current | Too low | Too high |
+|---|---|---|---|---|
+| Boss health | `boss::HP` | 8 | Over before Kernel Panic is seen | The fight drags |
+| Warning | `boss::warning` | 18 / 16 / 12 | Unfair: no time to react | No tension |
+| Platforms off | `boss::PLATFORMS_OFF` | 24 | Never noticed | Stuck on the floor with the minions |
+| Ward | `WARD_TICKS`, `WARD_COOLDOWN` | 12 / 100 | Useless | The boss cannot hurt you |
+| Dash | `DASH_TICKS`, `DASH_COOLDOWN` | 4 / 45 | Too short to escape | Crosses the arena |
+
+### Try it
+
+`--domain=6` starts in the arena. Lower `boss::HP` to 3 to reach Kernel
+Panic in a few casts.

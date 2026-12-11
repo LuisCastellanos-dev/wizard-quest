@@ -10,7 +10,8 @@ southern Tamaulipas to win back the stolen starlight and free the daemon. The st
 [docs/LORE.md](docs/LORE.md).
 
 **Status:** all five domains are playable: Laguna del Carpintero, Playa
-Miramar, Forgotten Caverns, Hanging Pass and the Fortress of Ring Zero.
+Miramar, Forgotten Caverns, Hanging Pass and the Fortress of Ring Zero,
+where The Proprietor waits in the arena.
 Tested on Linux Mint and FreeBSD, locally and over SSH; CI runs on both.
 
 ## Build and play
@@ -19,7 +20,7 @@ Tested on Linux Mint and FreeBSD, locally and over SSH; CI runs on both.
 cargo build --release
 ./target/release/wizard-quest                  # 24-bit color if COLORTERM says so, else 256
 ./target/release/wizard-quest --colors=16      # also --colors=24, --colors=256, --ascii
-./target/release/wizard-quest --domain=3       # start in a given domain (1-5)
+./target/release/wizard-quest --domain=3       # start in a given domain (1-5; 6 is the arena)
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
 ./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
@@ -40,20 +41,25 @@ Linux systems, the game is silent.
 | ← → or A D | Walk |
 | ↑, W or Space | Jump |
 | J | Cast a fireball |
+| K | Open Ward: a moment safe from every hit (Ring Zero) |
+| X | Free Passage: a quick dash (Ring Zero) |
 | P | Pause / resume |
-| R | Restart the domain |
-| 1 to 5 | Jump to a domain |
+| R | Restart the domain; in the arena, retry the fight |
+| 1 to 6 | Jump to a domain (6: the arena) |
 | Q, Esc or Ctrl-C | Quit and restore the terminal |
 
 To clear a domain, collect both cauldrons, defeat its enemies and walk
-through the door. Lives carry over to the next domain.
+through the door. Lives carry over to the next domain. In Ring Zero,
+break the three locks that shield The Proprietor, then defeat him.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `src/game.rs` | Rules and physics, no I/O; integer sub-pixel positions |
-| `src/level.rs` | The five domains: maps as text, enemies and cauldrons |
+| `src/level.rs` | The five domains (six screens): maps as text, enemies and cauldrons |
+| `src/boss.rs` | The Proprietor: phases, locks, attacks, minions |
+| `src/music.rs`, `src/audio.rs` | The synthesizer and its songs; live sound through OSS |
 | `src/art.rs`, `src/assets.rs` | Sprites, backgrounds and the 16-color palette |
 | `src/render.rs` | Framebuffer and ANSI output with half blocks (`▀`) |
 | `src/term.rs` | Raw terminal mode through a few direct libc calls |

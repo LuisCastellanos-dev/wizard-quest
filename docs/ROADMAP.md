@@ -10,6 +10,10 @@ art, rules and tests are ported here, never its terminal code, its
 `Game` type or its physics constants. Where the two differ, this code
 wins and the boss is adapted to it.
 
+**Status:** steps E, F and G are done, so The Proprietor is in the game
+(`src/boss.rs`, DESIGN.md section 24). The title screen waits for its
+asset.
+
 ## What the boss is
 
 The Proprietor, Lord of the Closed Source, waits at the end of domain V
@@ -37,6 +41,7 @@ clear hostile shots and minions and restore the platforms.
 | Shield hit | A 6-tick white flash; the shot is spent and the boss loses nothing |
 | Platforms | One rule for the whole game: shots pass through platforms (already true since the Hanging Pass fix) |
 | Standing | Support comes from the middle of the feet, as in the rest of the game (the arena used the full hitbox and the Wizard could not drop through an 8 px gap) |
+| Arena platforms | Same columns as the vestibule (2–3 and 5–6): the laboratory's (1–2 and 4–5) covered the start position. The 8 px gap stays, now at x 32–39 |
 | Wizard | The red Wizard of this game (the arena still draws the old blue one, which vanished against the water in 16 colors) |
 
 ## Decisions D1–D6 (approved)
@@ -60,9 +65,10 @@ One commit per step, each with its own gate.
 | B | Lore 0.1.1 replaces `LORE.md` | — | Done |
 | C | D3 and D5 | Fireball tests adapted to the new colors | Done |
 | D | Boss art: three forms and cast poses, locks whole and broken, Hex, Panic, ward, shatter, as `Sprite<W, H>` | `art_is_valid` covers them | Done |
-| E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` | |
-| F | Domain V-a and V-b, K and X, checkpoint; title screen (`--skip-title`) | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports | |
-| G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | |
+| E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` | Done |
+| F | Domain V-a and V-b, K and X, checkpoint | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports | Done |
+| T | Title screen (`--skip-title`) | Needs `assets/title/title.bin` | Waiting for the asset |
+| G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | Done |
 | H1 | Music synthesizer and the main theme; `--render-music` | Lead and bass match the demo recording note for note | Done |
 | H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | Done |
 | H3 | The other themes and sound effects, and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | |

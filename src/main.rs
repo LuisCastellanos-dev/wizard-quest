@@ -5,6 +5,7 @@
 mod art;
 mod assets;
 mod audio;
+mod boss;
 mod game;
 mod level;
 mod music;
@@ -37,34 +38,108 @@ fn scene(w: &World) -> Frame {
     let dom = w.domain();
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
-    backdrop(&mut f, w, w.d, &w.sky);
+    backdrop(&mut f, w, dom.art, &w.sky);
+    platforms(&mut f, dom, w.boss.as_ref());
     for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
         if !w.taken[i] {
             f.blit(&CAULDRON, x, y, false);
         }
     }
-    f.blit(&DOOR_ART, DOOR.0, DOOR.1, false);
+    if let Some(b) = &w.boss {
+        proprietor(&mut f, b, t);
+    } else {
+        f.blit(&DOOR_ART, DOOR.0, DOOR.1, false);
+    }
     for e in w.enemies.iter().filter(|e| e.hp > 0) {
         let flip = e.dir < 0;
         match e.kind {
             game::Kind::Goblin => f.blit(&GOBLIN, e.x(), e.y, flip),
             game::Kind::Orc => f.blit(&ORC, e.x(), e.y, flip),
-            game::Kind::Boss => f.blit(&BOSS, e.x(), e.y, flip),
         }
     }
     for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
         fireball(&mut f, b, t);
     }
+    if let Some(b) = &w.boss {
+        let bolt = if b.phase == 3 { &PANIC_BOLT } else { &HEX_BOLT };
+        for s in b.shots.iter().filter(|s| s.ttl > 0) {
+            f.blit(bolt, s.x, s.y, false);
+        }
+    }
+    let (x, y) = w.player.pos();
     if w.player_visible() {
-        let (x, y) = w.player.pos();
         let sprite = [&WIZARD_IDLE, &WIZARD_STRIDE][w.player.pose];
         f.blit(sprite, x, y, w.player.facing_left);
+    }
+    if w.ward > 0 {
+        f.blit(&WARD, x + 2, y + 4, false);
+        for j in (0..16).step_by(3) {
+            f.rect(x, y + j, 1, 1, 3);
+            f.rect(x + 11, y + j, 1, 1, 3);
+        }
     }
     f
 }
 
-/// Everything that is scenery: background, stars, the domain's living
-/// world and its platforms. Shared by play and the epilogue.
+/// The arena: glitches, the warning lane, the locks, the shield and The
+/// Proprietor in the form of his phase, with his health in the corner.
+fn proprietor(f: &mut Frame, b: &boss::Boss, t: u32) {
+    use boss::{AT, LOCKS, SIZE};
+    if b.phase == 3 {
+        // Kernel Panic: gray fragments of the screen drift across the sky.
+        for i in 0..7 {
+            let x = ((t / 3 + i * 19) % 78) as i32;
+            f.rect(x, 3 + (i * 7 % 19) as i32, 2, 1, 14);
+        }
+    }
+    if b.warning() {
+        // Marks the lane of the coming shot; harmless.
+        let c = if b.phase == 3 { 12 } else { 7 };
+        for x in (0..AT.0).step_by(4) {
+            f.rect(x, b.lane() + 1, 1, 1, c);
+        }
+    }
+    for (i, &(x, y)) in LOCKS.iter().enumerate() {
+        f.blit(if b.locks[i] { &LOCK } else { &LOCK_BROKEN }, x, y, false);
+        if b.lock_fx[i] > 0 {
+            f.blit(&SHATTER, x, y - 3, false);
+        }
+    }
+    if b.shielded() {
+        for y in (AT.1 + 1..40).step_by(3) {
+            f.rect(AT.0 - 1, y, 1, 1, 10);
+            f.rect(78, y, 1, 1, 10);
+        }
+        for x in (AT.0..78).step_by(2) {
+            f.rect(x, AT.1 - 1, 1, 1, 7);
+        }
+    }
+    let form = match (b.phase, b.warning()) {
+        (1, false) => &PROPRIETOR,
+        (1, true) => &PROPRIETOR_CAST,
+        (2, false) => &LOCKIN,
+        (2, true) => &LOCKIN_CAST,
+        (_, false) => &PANIC,
+        (_, true) => &PANIC_CAST,
+    };
+    f.blit(form, AT.0, AT.1, false);
+    if b.shielded() && b.shield_fx > 0 {
+        f.rect(AT.0 - 1, AT.1 - 1, SIZE.0 + 2, 1, 15);
+        f.rect(AT.0 - 1, AT.1, 1, SIZE.1, 15);
+        f.rect(AT.0 + SIZE.0, AT.1, 1, SIZE.1, 15);
+    }
+    for i in 0..boss::HP as i32 {
+        let c = if i < b.hp as i32 { 11 } else { 14 };
+        f.rect(1 + i * 3, 1, 2, 2, c);
+    }
+    if b.shielded() {
+        f.rect(1, 4, 9, 1, 10);
+    }
+}
+
+/// Everything that is scenery: background, stars and the domain's living
+/// world. `d` is the background (`Domain::art`). Shared by play and the
+/// epilogue.
 fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
     let t = w.t;
     f.blit(&BACKGROUNDS[d], 0, 0, false);
@@ -144,13 +219,30 @@ fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
         }
         _ => {}
     }
+}
 
-    // Platforms: wood by the water and on the bridge, stone elsewhere,
-    // with a one-pixel highlight on top.
-    let (body, top) = if d == 0 || d == 3 { (6, 7) } else { (14, 9) };
-    for (x, y) in DOMAINS[d].surfaces() {
+/// Platforms: wood by the water and on the bridge, stone elsewhere, with a
+/// one-pixel highlight on top. In the arena the highlight of the floating
+/// ones turns orange before Vendor Lock-In switches them off, and while
+/// they are off only a dotted outline is left.
+fn platforms(f: &mut Frame, dom: &level::Domain, boss: Option<&boss::Boss>) {
+    let (body, top) = if dom.art == 0 || dom.art == 3 {
+        (6, 7)
+    } else {
+        (14, 9)
+    };
+    let off = boss.is_some_and(|b| b.platforms_off > 0);
+    let warn = boss.is_some_and(|b| b.phase == 2 && b.warning());
+    for (x, y) in dom.surfaces() {
+        let floating = y < 40;
+        if floating && off {
+            for i in (0..8).step_by(2) {
+                f.rect(x + i, y, 1, 1, 13);
+            }
+            continue;
+        }
         f.rect(x, y, 8, 4, body);
-        f.rect(x, y, 8, 1, top);
+        f.rect(x, y, 8, 1, if floating && warn { 12 } else { top });
     }
 }
 
@@ -161,6 +253,7 @@ fn epilogue(w: &World) -> Frame {
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
     backdrop(&mut f, w, 0, &game::stars(0));
+    platforms(&mut f, &DOMAINS[0], None);
     let bat = if (t / 3).is_multiple_of(2) {
         &BAT_1
     } else {
@@ -258,22 +351,48 @@ fn companion(f: &mut Frame, x: i32, y: i32) {
 }
 
 fn hud(w: &World) -> String {
+    let dom = w.domain();
+    let keys = if w.spells() {
+        "\u{2190}\u{2192} \u{2191} J K X  Q quit"
+    } else {
+        "\u{2190}\u{2192} \u{2191} J fire  Q quit"
+    };
     let state = match w.status {
-        Status::Playing => "\u{2190}\u{2192} \u{2191} J fire  Q quit",
+        Status::Playing => keys,
         Status::Paused => "PAUSED  P resume",
         Status::Won => return "Laguna del Carpintero | The stars are alive again. | R play again  Q quit\x1b[K".to_owned(),
+        Status::GameOver if w.boss.is_some() => "GAME OVER  R retry the fight",
         Status::GameOver => "GAME OVER  R restart",
     };
-    let cauldrons = w.taken.iter().filter(|&&t| t).count();
-    format!(
-        "{} | HP {} | Cauldrons {cauldrons}/2 | {state}\x1b[K",
-        w.domain().name,
-        w.lives
-    )
+    let middle = match (&w.boss, dom.screen) {
+        (Some(b), _) => {
+            let ready = |t: u8| match t {
+                0 => "ok".to_owned(),
+                t => format!("{}s", t.div_ceil(30)),
+            };
+            let alarm = if b.warning() { "WARNING! " } else { "" };
+            format!(
+                "{alarm}Ward {} Dash {}",
+                ready(w.ward_cd),
+                ready(w.player.dash_cd)
+            )
+        }
+        (None, level::Screen::Vestibule) => "Learned: K ward, X dash".to_owned(),
+        _ => format!(
+            "Cauldrons {}/{}",
+            w.taken.iter().filter(|&&t| t).count(),
+            dom.cauldrons.len()
+        ),
+    };
+    let name = match &w.boss {
+        Some(b) => ["ACCESS DENIED", "VENDOR LOCK-IN", "KERNEL PANIC"][b.phase as usize - 1],
+        None => dom.name,
+    };
+    format!("{name} | HP {} | {middle} | {state}\x1b[K", w.lives)
 }
 
 const USAGE: &str =
-    "usage: wizard-quest [--domain=1..5] [--frame] [--colors=24|256|16 | --ascii]\n\
+    "usage: wizard-quest [--domain=1..6] [--frame] [--colors=24|256|16 | --ascii]\n\
        wizard-quest --render-music=FILE.wav [--song=theme|caverns]\n\
 needs a terminal of at least 80x23\n\
 music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it";
@@ -318,7 +437,7 @@ fn options(args: &[String]) -> Result<Options, String> {
                 .strip_prefix("--domain=")
                 .and_then(|n| n.parse::<usize>().ok())
             {
-                Some(n @ 1..=5) => o.domain = n - 1,
+                Some(n @ 1..=6) => o.domain = n - 1,
                 _ => return Err(format!("unknown argument: {a}")),
             },
         }
@@ -443,7 +562,7 @@ mod tests {
     #[test]
     fn art_is_valid() {
         assert!(valid(&WIZARD_IDLE) && valid(&WIZARD_STRIDE) && valid(&GOBLIN) && valid(&ORC));
-        assert!(valid(&BOSS) && valid(&CAULDRON) && valid(&DOOR_ART) && valid(&COMPANION));
+        assert!(valid(&CAULDRON) && valid(&DOOR_ART) && valid(&COMPANION));
         assert!(valid(&FIREBALL_0) && valid(&FIREBALL_1) && valid(&FIREBALL_2));
         assert!(valid(&PROPRIETOR) && valid(&PROPRIETOR_CAST) && valid(&LOCKIN));
         assert!(valid(&LOCKIN_CAST) && valid(&PANIC) && valid(&PANIC_CAST));
@@ -470,7 +589,7 @@ mod tests {
 
     #[test]
     fn every_domain_draws_valid_indices() {
-        for d in 0..5 {
+        for d in 0..DOMAINS.len() {
             let mut w = World::new(d);
             (0..40).for_each(|_| w.tick());
             let f = scene(&w);
@@ -579,6 +698,70 @@ mod tests {
                 }
                 assert!(y <= 32 && y >= 27);
             }
+        }
+    }
+
+    fn arena(phase: u8) -> World {
+        let mut w = World::new(5);
+        w.boss = Some(match phase {
+            1 => boss::Boss::new(),
+            p => {
+                let mut b = boss::Boss::new();
+                b.locks = [false; 3];
+                b.phase = p;
+                b.hp = if p == 2 {
+                    boss::PHASE_2_HP
+                } else {
+                    boss::PHASE_3_HP
+                };
+                b
+            }
+        });
+        w
+    }
+
+    #[test]
+    fn every_phase_draws_valid_indices_and_warns() {
+        for p in 1..=3 {
+            let mut w = arena(p);
+            let mut warned = false;
+            for _ in 0..boss::period(p) * 2 {
+                w.lives = 3;
+                w.press(Input::Ward);
+                w.tick();
+                let f = scene(&w);
+                assert!((0..VIEW_H).all(|y| (0..VIEW_W).all(|x| f.get(x, y).unwrap() < 16)));
+                let b = w.boss.as_ref().unwrap();
+                warned |=
+                    b.warning() && f.get(0, b.lane() + 1) != scene(&arena(p)).get(0, b.lane() + 1);
+            }
+            assert!(warned, "phase {p}: the lane is marked before the shot");
+        }
+    }
+
+    #[test]
+    fn the_shield_flashes_white_when_hit() {
+        let mut w = arena(1);
+        let corner = |w: &World| scene(w).get(boss::AT.0 - 1, boss::AT.1 - 1);
+        assert_ne!(corner(&w), Some(15));
+        w.boss.as_mut().unwrap().shield_fx = boss::SHIELD_FLASH;
+        assert_eq!(corner(&w), Some(15));
+        w.boss.as_mut().unwrap().locks = [false; 3];
+        assert_ne!(corner(&w), Some(15), "no shield, no flash");
+    }
+
+    #[test]
+    fn hud_fits_eighty_columns() {
+        let mut states = vec![World::new(0), World::new(4), arena(1), arena(2), arena(3)];
+        let mut over = arena(2);
+        over.status = Status::GameOver;
+        states.push(over);
+        for w in &mut states {
+            w.press(Input::Ward);
+            w.press(Input::Dash);
+            let line = hud(w);
+            let width = line.trim_end_matches("\x1b[K").chars().count();
+            assert!(width <= 80, "{width}: {line}");
         }
     }
 }
