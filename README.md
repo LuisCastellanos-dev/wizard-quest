@@ -24,7 +24,7 @@ cargo build --release
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
 ./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
-./target/release/wizard-quest --render-music=caverns.wav --song=caverns   # the caverns
+./target/release/wizard-quest --render-music=boss.wav --song=boss   # also caverns, epilogue
 cargo test
 ```
 

@@ -393,7 +393,7 @@ fn hud(w: &World) -> String {
 
 const USAGE: &str =
     "usage: wizard-quest [--domain=1..6] [--frame] [--colors=24|256|16 | --ascii]\n\
-       wizard-quest --render-music=FILE.wav [--song=theme|caverns]\n\
+       wizard-quest --render-music=FILE.wav [--song=theme|caverns|boss|epilogue]\n\
 needs a terminal of at least 80x23\n\
 music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it";
 
@@ -502,6 +502,15 @@ fn print_once(w: &World, mode: Mode) -> io::Result<()> {
     writeln!(out, "{}", hud(w).trim_end_matches("\x1b[K"))
 }
 
+/// The epilogue has its own song; otherwise the screen's.
+fn song_of(w: &World) -> &'static str {
+    if w.status == Status::Won {
+        "epilogue"
+    } else {
+        w.domain().song
+    }
+}
+
 fn play(mut world: World, mode: Mode, audio: Option<audio::Audio>) -> io::Result<()> {
     if let Some((cols, rows)) = term::size() {
         if cols < 80 || rows < 23 {
@@ -534,7 +543,7 @@ fn play(mut world: World, mode: Mode, audio: Option<audio::Audio>) -> io::Result
             a.play(
                 music::SONGS
                     .iter()
-                    .position(|s| s.id == world.domain().song)
+                    .position(|s| s.id == song_of(&world))
                     .unwrap_or(0),
             );
         }

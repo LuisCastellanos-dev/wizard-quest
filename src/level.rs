@@ -145,7 +145,7 @@ pub const DOMAINS: [Domain; 6] = [
     // The arena: the platforms leave an 8 px gap (x 32-39) to drop through.
     Domain {
         name: "Ring Zero: The Proprietor",
-        song: "theme",
+        song: "boss",
         art: 4,
         screen: Screen::Arena,
         map: [

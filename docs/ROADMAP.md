@@ -71,7 +71,8 @@ One commit per step, each with its own gate.
 | G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | Done |
 | H1 | Music synthesizer and the main theme; `--render-music` | Lead and bass match the demo recording note for note | Done |
 | H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | Done |
-| H3 | The other themes and sound effects, and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | |
+| H3 | The other themes and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | Done |
+| H3b | Sound effects (fireball, hit, lock, cauldron cue) | Within the same budget | |
 | H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | |
 
 Then: a full run I–V entering the arena with 1, 2 and 3 lives, on Linux,
@@ -84,8 +85,8 @@ FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
 | The Great Wizard's Quest | Title and Laguna del Carpintero (done) |
 | Cauldron Chaos | Short cue when a cauldron is taken |
 | Spectral Mischief | Forgotten Caverns (done) |
-| The Last Spell | The arena of The Proprietor |
-| The Daemon Is Free! | The epilogue |
+| The Last Spell | The arena of The Proprietor (done) |
+| The Daemon Is Free! | The epilogue (done) |
 
 Playa Miramar and Hanging Pass reuse a theme or get their own later.
 

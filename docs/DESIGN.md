@@ -908,6 +908,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `sky_is_deterministic` | Same domain, same stars |
 | `soundtrack_fits_the_budget`, `songs_are_well_formed` | 16 KiB for all music; voices line up; valid notes |
 | `the_cave_answers_three_sixteenths_later` | The caverns' echo is the lead, delayed |
+| `drums_hiss_then_fade` | A drum hit is noise and is silent after half its length |
 | `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `every_domain_has_a_song` | Each domain's song id exists |
@@ -1082,8 +1083,11 @@ of the same total length, so they always line up *(tested)*.
 
 **Waves.** A *pulse* is a square wave whose high part is a few eighths of
 the cycle (2/8 gives the thin, bright lead; 4/8 a round tone). A
-*triangle* is soft and carries the bass. A noise voice for drums is
-planned.
+*triangle* is soft and carries the bass. *Noise* plays the drums: a
+15-bit shift register, the same idea as the NES, steps each time the
+voice's phase wraps around, so a high note (116) hisses like a hat and a
+lower one (100) rattles like a snare. Each hit fades to silence over half
+its length *(tested)*.
 
 **Pitch without floating point.** Each voice keeps a 32-bit phase that
 wraps once per cycle. The step for each note comes from a table of twelve
@@ -1113,12 +1117,14 @@ soundtrack does not build.
 ```
 
 writes two loops of the main theme (26.7 s) as an 8-bit WAV file that any
-player opens. `--song=caverns` picks another song.
+player opens. `--song=` picks another song: `caverns`, `boss` or
+`epilogue`.
 
 ### Playing it in the game
 
-Each domain names its song (`Domain::song`); the caverns have their own,
-the rest use the main theme for now. Sound goes out through OSS, the
+Each screen names its song (`Domain::song`): the caverns and the arena
+have their own, the other domains use the main theme, and the epilogue
+plays *The Daemon Is Free!*. Sound goes out through OSS, the
 sound interface of FreeBSD: the game opens `/dev/dsp`, asks for 8-bit
 mono at 22 050 Hz and writes the samples.
 
@@ -1170,13 +1176,25 @@ Chords: Dm, B♭, Gm, A, Dm, E♭, B♭m, A7. The E♭ and B♭m are borrowed fr
 outside the key; they are what makes it sound uneasy. The last bar's bass
 climbs A, B♭, B, C♯ back to D.
 
+### The arena and the epilogue
+
+| Song | Where | Tempo, key | Length | Bytes | Voices |
+|---|---|---|---|---|---|
+| *The Last Spell* | The arena of The Proprietor | 160 BPM, A minor | 12 s | 752 | Lead 2/8, rising arpeggio 4/8 in sixteenths, octave bass in eighths, drums with a snare roll at the end |
+| *The Daemon Is Free!* | The epilogue | 132 BPM, C major | 14.5 s | 426 | Lead 2/8, chord stabs 1/8 off the beat, root-and-fifth bass, light drums |
+
+*The Last Spell* (Am, F, G, E, Am, F, Dm, E7) ends on E7 so the loop
+pulls back to A minor without a pause. *The Daemon Is Free!* (C, Am, F,
+G, C, E7, F–G, C) is the only song in a major key: the first one the
+Wizard hears after the fight.
+
 ### Tuning
 
 | Value | Where | Current | Too low | Too high |
 |---|---|---|---|---|
 | Sample rate | `RATE` | 22 050 Hz | Dull, aliasing | More CPU and bytes per second |
 | Voice volume | `Voice::volume` | 44 / 10 / 40 | Voice lost in the mix | Clipping when voices add up (keep the sum under 127) |
-| Tempo | `Song::bpm` | 144 (theme), 100 (caverns) | Drags | Frantic |
+| Tempo | `Song::bpm` | 144 theme, 100 caverns, 160 arena, 132 epilogue | Drags | Frantic |
 
 ---
 
@@ -1252,8 +1270,8 @@ it *(tested)*.
 The boss's health is a row of red squares in the top-left corner; a
 cream line under it means the shield is up. Each phase has its own
 form, idle and casting. Broken locks stay on the floor, open. The ward
-draws a small rune and cyan dots around the Wizard. The music is the
-main theme until *The Last Spell* is written.
+draws a small rune and cyan dots around the Wizard. The music is *The
+Last Spell* (section 23).
 
 ### Tuning
 

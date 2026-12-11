@@ -14,6 +14,10 @@ pub enum Wave {
         duty: u32,
     },
     Triangle,
+    /// Drums: a 15-bit noise generator clocked at the note's pitch, so a
+    /// high note hisses (hat) and a lower one rattles (snare). Each hit
+    /// fades out over half its length.
+    Noise,
 }
 
 pub struct Voice {
@@ -86,6 +90,7 @@ pub struct Player {
     /// Per voice: byte index of the current note and the sixteenth where it ends.
     at: [(usize, u32); 4],
     phase: [u32; 4],
+    noise: [u16; 4],
 }
 
 impl Player {
@@ -96,6 +101,7 @@ impl Player {
             k: 0,
             at: [(0, 0); 4],
             phase: [0; 4],
+            noise: [1; 4],
         };
         p.rewind();
         p
@@ -106,6 +112,7 @@ impl Player {
         self.n = 0;
         self.k = 0;
         self.phase = [0; 4];
+        self.noise = [1; 4];
         for (v, voice) in self.song.voices.iter().enumerate() {
             self.at[v] = (0, voice.notes[1] as u32);
         }
@@ -139,8 +146,8 @@ impl Player {
             if note == 0 || self.n + release >= song.boundary(*end as u64) {
                 continue;
             }
-            self.phase[v] = self.phase[v].wrapping_add(step(note));
-            let p = self.phase[v];
+            let (p, wrapped) = self.phase[v].overflowing_add(step(note));
+            self.phase[v] = p;
             mix += match voice.wave {
                 Wave::Pulse { duty } => {
                     if p >> 29 < duty {
@@ -157,6 +164,21 @@ impl Player {
                         (255 - t) * 2 - 128
                     };
                     tri * voice.volume / 128
+                }
+                Wave::Noise => {
+                    let r = &mut self.noise[v];
+                    if wrapped {
+                        *r = *r >> 1 | ((*r ^ *r >> 1) & 1) << 14;
+                    }
+                    let start = song.boundary((*end - voice.notes[*i + 1] as u32) as u64);
+                    let fade = (song.boundary(*end as u64) - start) / 2;
+                    let left = fade.saturating_sub(self.n - start) as i32;
+                    let amp = voice.volume * left / fade as i32;
+                    if *r & 1 == 1 {
+                        amp
+                    } else {
+                        -amp
+                    }
                 }
             };
         }
@@ -188,7 +210,7 @@ pub fn wav(samples: &[u8]) -> Vec<u8> {
 // ---------------------------------------------------------------- Songs
 
 /// Every song, for the budget check.
-pub const SONGS: [&Song; 2] = [&THEME, &CAVERNS];
+pub const SONGS: [&Song; 4] = [&THEME, &CAVERNS, &BOSS, &FREE];
 
 /// The song with this id.
 pub fn by_id(id: &str) -> Option<&'static Song> {
@@ -354,6 +376,170 @@ const CAVERNS_DRIPS: &[u8] = &[
     0x00, 6, 0x55, 1, 0x00, 7, 0x4F, 1, 0x00, 1, // A7: C#6 G5
 ];
 
+/// The Last Spell: the arena of The Proprietor. Original chiptune in
+/// A minor, 160 BPM, eight bars that loop, with drums.
+pub const BOSS: Song = Song {
+    id: "boss",
+    name: "The Last Spell",
+    bpm: 160,
+    voices: &[
+        Voice {
+            wave: Wave::Pulse { duty: 2 },
+            volume: 38,
+            notes: BOSS_LEAD,
+        },
+        Voice {
+            wave: Wave::Pulse { duty: 4 },
+            volume: 10,
+            notes: BOSS_HARMONY,
+        },
+        Voice {
+            wave: Wave::Triangle,
+            volume: 42,
+            notes: BOSS_BASS,
+        },
+        Voice {
+            wave: Wave::Noise,
+            volume: 22,
+            notes: BOSS_DRUMS,
+        },
+    ],
+};
+
+/// The Daemon Is Free!: the epilogue. Original chiptune in C major,
+/// 132 BPM, eight bars that loop.
+pub const FREE: Song = Song {
+    id: "epilogue",
+    name: "The Daemon Is Free!",
+    bpm: 132,
+    voices: &[
+        Voice {
+            wave: Wave::Pulse { duty: 2 },
+            volume: 40,
+            notes: FREE_LEAD,
+        },
+        Voice {
+            wave: Wave::Pulse { duty: 1 },
+            volume: 12,
+            notes: FREE_STABS,
+        },
+        Voice {
+            wave: Wave::Triangle,
+            volume: 40,
+            notes: FREE_BASS,
+        },
+        Voice {
+            wave: Wave::Noise,
+            volume: 16,
+            notes: FREE_DRUMS,
+        },
+    ],
+};
+
+/// Lead, 25 % pulse.
+#[rustfmt::skip]
+const BOSS_LEAD: &[u8] = &[
+    0x51, 3, 0x4C, 1, 0x51, 2, 0x53, 2, 0x54, 4, 0x53, 2, 0x51, 2, // Am: A5 E5 A5 B5 C6 B5 A5
+    0x4D, 2, 0x51, 2, 0x54, 3, 0x56, 1, 0x54, 2, 0x51, 2, 0x4D, 4, // F: F5 A5 C6 D6 C6 A5 F5
+    0x4F, 2, 0x53, 2, 0x56, 3, 0x58, 1, 0x56, 2, 0x53, 2, 0x4F, 2, 0x51, 1, 0x53, 1, // G: G5 B5 D6 E6 D6 B5 G5 A5 B5
+    0x50, 4, 0x53, 4, 0x58, 6, 0x00, 2, // E: Ab5 B5 E6
+    0x51, 2, 0x54, 2, 0x58, 2, 0x54, 2, 0x51, 2, 0x4C, 2, 0x51, 2, 0x54, 2, // Am: A5 C6 E6 C6 A5 E5 A5 C6
+    0x59, 4, 0x58, 2, 0x56, 2, 0x54, 4, 0x51, 4, // F: F6 E6 D6 C6 A5
+    0x56, 2, 0x59, 2, 0x58, 2, 0x56, 2, 0x54, 2, 0x53, 2, 0x51, 2, 0x50, 2, // Dm: D6 F6 E6 D6 C6 B5 A5 Ab5
+    0x53, 3, 0x51, 1, 0x50, 2, 0x4C, 2, 0x4A, 2, 0x4C, 2, 0x50, 2, 0x53, 2, // E7: B5 A5 Ab5 E5 D5 E5 Ab5 B5
+];
+
+/// Rising arpeggio in sixteenths, quiet 50 % pulse.
+#[rustfmt::skip]
+const BOSS_HARMONY: &[u8] = &[
+    0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, // Am: A3 C4 E4 A4 A3 C4 E4 A4 A3 C4 E4 A4 A3 C4 E4 A4
+    0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, // F: F3 A3 C4 F4 F3 A3 C4 F4 F3 A3 C4 F4 F3 A3 C4 F4
+    0x37, 1, 0x3B, 1, 0x3E, 1, 0x43, 1, 0x37, 1, 0x3B, 1, 0x3E, 1, 0x43, 1, 0x37, 1, 0x3B, 1, 0x3E, 1, 0x43, 1, 0x37, 1, 0x3B, 1, 0x3E, 1, 0x43, 1, // G: G3 B3 D4 G4 G3 B3 D4 G4 G3 B3 D4 G4 G3 B3 D4 G4
+    0x38, 1, 0x3B, 1, 0x40, 1, 0x44, 1, 0x38, 1, 0x3B, 1, 0x40, 1, 0x44, 1, 0x38, 1, 0x3B, 1, 0x40, 1, 0x44, 1, 0x38, 1, 0x3B, 1, 0x40, 1, 0x44, 1, // E: Ab3 B3 E4 Ab4 Ab3 B3 E4 Ab4 Ab3 B3 E4 Ab4 Ab3 B3 E4 Ab4
+    0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, 0x39, 1, 0x3C, 1, 0x40, 1, 0x45, 1, // Am: A3 C4 E4 A4 A3 C4 E4 A4 A3 C4 E4 A4 A3 C4 E4 A4
+    0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, 0x35, 1, 0x39, 1, 0x3C, 1, 0x41, 1, // F: F3 A3 C4 F4 F3 A3 C4 F4 F3 A3 C4 F4 F3 A3 C4 F4
+    0x32, 1, 0x35, 1, 0x39, 1, 0x3E, 1, 0x32, 1, 0x35, 1, 0x39, 1, 0x3E, 1, 0x32, 1, 0x35, 1, 0x39, 1, 0x3E, 1, 0x32, 1, 0x35, 1, 0x39, 1, 0x3E, 1, // Dm: D3 F3 A3 D4 D3 F3 A3 D4 D3 F3 A3 D4 D3 F3 A3 D4
+    0x38, 1, 0x3B, 1, 0x3E, 1, 0x40, 1, 0x38, 1, 0x3B, 1, 0x3E, 1, 0x40, 1, 0x38, 1, 0x3B, 1, 0x3E, 1, 0x40, 1, 0x38, 1, 0x3B, 1, 0x3E, 1, 0x40, 1, // E7: Ab3 B3 D4 E4 Ab3 B3 D4 E4 Ab3 B3 D4 E4 Ab3 B3 D4 E4
+];
+
+/// Bass, triangle, octaves in eighth notes.
+#[rustfmt::skip]
+const BOSS_BASS: &[u8] = &[
+    0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, // Am: A2 A3 A2 A3 A2 A3 A2 A3
+    0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, // F: F2 F3 F2 F3 F2 F3 F2 F3
+    0x2B, 2, 0x37, 2, 0x2B, 2, 0x37, 2, 0x2B, 2, 0x37, 2, 0x2B, 2, 0x37, 2, // G: G2 G3 G2 G3 G2 G3 G2 G3
+    0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, // E: E2 E3 E2 E3 E2 E3 E2 E3
+    0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, 0x2D, 2, 0x39, 2, // Am: A2 A3 A2 A3 A2 A3 A2 A3
+    0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, 0x29, 2, 0x35, 2, // F: F2 F3 F2 F3 F2 F3 F2 F3
+    0x26, 2, 0x32, 2, 0x26, 2, 0x32, 2, 0x26, 2, 0x32, 2, 0x26, 2, 0x32, 2, // Dm: D2 D3 D2 D3 D2 D3 D2 D3
+    0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, 0x28, 2, 0x34, 2, // E7: E2 E3 E2 E3 E2 E3 E2 E3
+];
+
+/// Drums: hat on every eighth, snare on beats 2 and 4, a roll at the end.
+#[rustfmt::skip]
+const BOSS_DRUMS: &[u8] = &[
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // Am: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // F: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // G: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // E: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // Am: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // F: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, // Dm: hat hat snare hat hat hat snare hat
+    0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x74, 1, 0x00, 1, 0x64, 1, 0x64, 1, 0x64, 1, 0x64, 1, // E7: hat hat snare hat hat hat snare snare snare snare
+];
+
+/// Lead, 25 % pulse.
+#[rustfmt::skip]
+const FREE_LEAD: &[u8] = &[
+    0x4C, 2, 0x4F, 2, 0x54, 4, 0x53, 2, 0x54, 2, 0x56, 2, 0x58, 2, // C: E5 G5 C6 B5 C6 D6 E6
+    0x54, 4, 0x51, 2, 0x54, 2, 0x58, 4, 0x56, 2, 0x54, 2, // Am: C6 A5 C6 E6 D6 C6
+    0x51, 2, 0x54, 2, 0x59, 4, 0x58, 2, 0x56, 2, 0x54, 2, 0x51, 2, // F: A5 C6 F6 E6 D6 C6 A5
+    0x53, 2, 0x56, 2, 0x5B, 6, 0x59, 2, 0x58, 2, 0x56, 2, // G: B5 D6 G6 F6 E6 D6
+    0x58, 2, 0x54, 2, 0x4F, 2, 0x54, 2, 0x58, 2, 0x5B, 2, 0x58, 2, 0x54, 2, // C: E6 C6 G5 C6 E6 G6 E6 C6
+    0x50, 2, 0x53, 2, 0x58, 4, 0x56, 2, 0x53, 2, 0x50, 2, 0x4C, 2, // E7: Ab5 B5 E6 D6 B5 Ab5 E5
+    0x51, 2, 0x54, 2, 0x59, 2, 0x5D, 2, 0x5B, 2, 0x59, 2, 0x56, 2, 0x53, 2, // F G: A5 C6 F6 A6 G6 F6 D6 B5
+    0x54, 6, 0x4F, 2, 0x54, 4, 0x00, 4, // C: C6 G5 C6
+];
+
+/// Chord stabs off the beat, thin 12.5 % pulse.
+#[rustfmt::skip]
+const FREE_STABS: &[u8] = &[
+    0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, 0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, // C: E4 G4 E4 G4
+    0x00, 2, 0x3C, 2, 0x00, 2, 0x40, 2, 0x00, 2, 0x3C, 2, 0x00, 2, 0x40, 2, // Am: C4 E4 C4 E4
+    0x00, 2, 0x41, 2, 0x00, 2, 0x45, 2, 0x00, 2, 0x41, 2, 0x00, 2, 0x45, 2, // F: F4 A4 F4 A4
+    0x00, 2, 0x3E, 2, 0x00, 2, 0x43, 2, 0x00, 2, 0x3E, 2, 0x00, 2, 0x43, 2, // G: D4 G4 D4 G4
+    0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, 0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, // C: E4 G4 E4 G4
+    0x00, 2, 0x3E, 2, 0x00, 2, 0x44, 2, 0x00, 2, 0x3E, 2, 0x00, 2, 0x44, 2, // E7: D4 Ab4 D4 Ab4
+    0x00, 2, 0x41, 2, 0x00, 2, 0x45, 2, 0x00, 2, 0x3E, 2, 0x00, 2, 0x43, 2, // F G: F4 A4 D4 G4
+    0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, 0x00, 2, 0x40, 2, 0x00, 2, 0x43, 2, // C: E4 G4 E4 G4
+];
+
+/// Bass, triangle: root and fifth in quarter notes.
+#[rustfmt::skip]
+const FREE_BASS: &[u8] = &[
+    0x30, 4, 0x37, 4, 0x30, 4, 0x37, 4, // C: C3 G3 C3 G3
+    0x2D, 4, 0x34, 4, 0x2D, 4, 0x34, 4, // Am: A2 E3 A2 E3
+    0x29, 4, 0x30, 4, 0x29, 4, 0x30, 4, // F: F2 C3 F2 C3
+    0x2B, 4, 0x32, 4, 0x2B, 4, 0x32, 4, // G: G2 D3 G2 D3
+    0x30, 4, 0x37, 4, 0x30, 4, 0x37, 4, // C: C3 G3 C3 G3
+    0x28, 4, 0x2F, 4, 0x28, 4, 0x2F, 4, // E7: E2 B2 E2 B2
+    0x29, 4, 0x30, 4, 0x2B, 4, 0x32, 4, // F G: F2 C3 G2 D3
+    0x30, 4, 0x37, 4, 0x30, 4, 0x37, 4, // C: C3 G3 C3 G3
+];
+
+/// Drums: hat off the beat, snare on 2 and 4.
+#[rustfmt::skip]
+const FREE_DRUMS: &[u8] = &[
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // C: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // Am: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // F: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // G: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // C: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // E7: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, // F G: hat snare hat hat snare hat
+    0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x64, 1, 0x64, 1, 0x64, 2, 0x00, 4, // C: hat snare hat snare snare snare
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,6 +593,32 @@ mod tests {
             assert!(by_id(d.song).is_some(), "{}: no song {:?}", d.name, d.song);
         }
         assert_eq!(by_id("caverns").map(|s| s.name), Some("Spectral Mischief"));
+        assert!(by_id("epilogue").is_some(), "the epilogue's song");
+    }
+
+    #[test]
+    fn drums_hiss_then_fade() {
+        static HIT: Song = Song {
+            id: "hit",
+            name: "hit",
+            bpm: 120,
+            voices: &[Voice {
+                wave: Wave::Noise,
+                volume: 40,
+                notes: &[116, 4],
+            }],
+        };
+        let mut out = vec![0; HIT.len_samples() as usize];
+        Player::new(&HIT).fill(&mut out);
+        let loud = |r: std::ops::Range<usize>| out[r].iter().map(|&s| (s as i32 - 128).abs()).max();
+        let half = out.len() / 2;
+        assert!(loud(0..500).unwrap() >= 30, "starts loud");
+        assert!(out[..500].iter().any(|&s| s > 128) && out[..500].iter().any(|&s| s < 128));
+        assert_eq!(
+            loud(half..out.len()),
+            Some(0),
+            "silent after half its length"
+        );
     }
 
     #[test]
