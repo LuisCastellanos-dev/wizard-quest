@@ -36,6 +36,9 @@ fn scene(w: &World) -> Frame {
     if w.status == Status::Won {
         return epilogue(w);
     }
+    if w.status == Status::Title {
+        return title(w.t);
+    }
     let dom = w.domain();
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
@@ -276,6 +279,84 @@ fn epilogue(w: &World) -> Frame {
     f
 }
 
+/// The title screen: the name on a band of night sky over the Laguna, the
+/// Wizard at his starting place, raccoons running along the boardwalk and
+/// one sitting on a platform.
+fn title(t: u32) -> Frame {
+    let w = World::new(0);
+    let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
+    backdrop(&mut f, &w, 0, &game::stars(0));
+    platforms(&mut f, &DOMAINS[0], None);
+    f.rect(0, 0, VIEW_W, TITLE_BAND, 0);
+    f.rect(0, TITLE_BAND, VIEW_W, 1, 2);
+    for s in game::stars(0).iter().filter(|s| s.y < TITLE_BAND) {
+        let c = if (t.wrapping_add(s.phase) % s.period) < 2 {
+            9
+        } else {
+            14
+        };
+        f.rect(s.x, s.y, 1, 1, c);
+    }
+    lettering(&mut f, "THE WIZARD", 2, 10);
+    lettering(&mut f, "OF TAMPICO", 11, 12);
+    f.blit(&RACCOON_SIT, 52, 20, false);
+    for (offset, speed) in TITLE_RACCOONS {
+        let (x, y) = raccoon_run(t, offset, speed);
+        let legs = if (t / 2 + offset).is_multiple_of(2) {
+            &RACCOON_0
+        } else {
+            &RACCOON_1
+        };
+        f.blit(legs, x, y, true);
+    }
+    f.blit(&WIZARD_IDLE, 34, 24, false);
+    f
+}
+
+/// Height of the night band behind the name.
+const TITLE_BAND: i32 = 21;
+/// Raccoons of the title screen: (start offset, speed in half pixels per tick).
+const TITLE_RACCOONS: [(u32, u32); 2] = [(10, 2), (60, 3)];
+
+/// The letters of the title, 5×7 pixels, one byte per row (bit 4 = left).
+const GLYPHS: [(u8, [u8; 7]); 14] = [
+    (b'T', [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04]),
+    (b'H', [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11]),
+    (b'E', [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F]),
+    (b'W', [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11]),
+    (b'I', [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x1F]),
+    (b'Z', [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F]),
+    (b'A', [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11]),
+    (b'R', [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11]),
+    (b'D', [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E]),
+    (b'O', [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E]),
+    (b'F', [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10]),
+    (b'M', [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11]),
+    (b'P', [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10]),
+    (b'C', [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E]),
+];
+
+/// A line of the title, centered, in color `c` with a navy shadow one
+/// pixel down and right. Letters without a glyph are left blank.
+fn lettering(f: &mut Frame, text: &str, y: i32, c: u8) {
+    let x0 = (VIEW_W - text.len() as i32 * 6 + 1) / 2;
+    for (shift, color) in [(1, 1), (0, c)] {
+        for (k, ch) in text.bytes().enumerate() {
+            let Some((_, rows)) = GLYPHS.iter().find(|(g, _)| *g == ch) else {
+                continue;
+            };
+            for (gy, row) in rows.iter().enumerate() {
+                for gx in 0..5 {
+                    if row >> (4 - gx) & 1 == 1 {
+                        let x = x0 + k as i32 * 6 + gx + shift;
+                        f.rect(x, y + gy as i32 + shift, 1, 1, color);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Raccoons of the epilogue: (start offset, speed in half pixels per tick).
 const RACCOON_RUNS: [(u32, u32); 2] = [(0, 2), (37, 3)];
 /// Where the Wizard stands in the epilogue: the middle boardwalk.
@@ -359,6 +440,10 @@ fn hud(w: &World) -> String {
         "\u{2190}\u{2192} \u{2191} J fire  Q quit"
     };
     let state = match w.status {
+        Status::Title => {
+            return "The Wizard of Tampico | J or Enter start | 1-6 domain | Q quit\x1b[K"
+                .to_owned()
+        }
         Status::Playing => keys,
         Status::Paused => "PAUSED  P resume",
         Status::Won => return "Laguna del Carpintero | The stars are alive again. | R play again  Q quit\x1b[K".to_owned(),
@@ -393,7 +478,7 @@ fn hud(w: &World) -> String {
 }
 
 const USAGE: &str =
-    "usage: wizard-quest [--domain=1..6] [--frame] [--colors=24|256|16 | --ascii]\n\
+    "usage: wizard-quest [--domain=1..6 | --skip-title] [--frame] [--colors=24|256|16 | --ascii]\n\
        wizard-quest --render-music=FILE.wav [--song=theme|caverns|boss|epilogue]\n\
 needs a terminal of at least 80x23\n\
 music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it\n\
@@ -407,6 +492,8 @@ struct Options {
     render_music: Option<String>,
     song: String,
     sandbox_check: bool,
+    /// Start on the title screen: not with --skip-title or --domain.
+    title: bool,
     /// `--sound` or `--mute`; otherwise on, except over SSH.
     sound: Option<bool>,
 }
@@ -422,6 +509,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         song: "theme".to_owned(),
         sound: None,
         sandbox_check: false,
+        title: true,
     };
     let mut mode = None;
     for a in args {
@@ -434,6 +522,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--sound" => o.sound = Some(true),
             "--mute" => o.sound = Some(false),
             "--sandbox-check" => o.sandbox_check = true,
+            "--skip-title" => o.title = false,
             _ if a.starts_with("--song=") => o.song = a["--song=".len()..].to_owned(),
             _ if a.starts_with("--render-music=") => {
                 o.render_music = Some(a["--render-music=".len()..].to_owned())
@@ -442,7 +531,7 @@ fn options(args: &[String]) -> Result<Options, String> {
                 .strip_prefix("--domain=")
                 .and_then(|n| n.parse::<usize>().ok())
             {
-                Some(n @ 1..=6) => o.domain = n - 1,
+                Some(n @ 1..=6) => (o.domain, o.title) = (n - 1, false),
                 _ => return Err(format!("unknown argument: {a}")),
             },
         }
@@ -507,8 +596,12 @@ fn main() {
         println!("{path}: {} ({} bytes of song)", song.name, song.bytes());
         return;
     }
-    let world = World::new(o.domain);
     let tty = !o.frame && term::is_tty();
+    let world = if tty && o.title {
+        World::title()
+    } else {
+        World::new(o.domain)
+    };
     let audio = (tty && audio::wanted(o.sound, audio::over_ssh()))
         .then(|| audio::Audio::start(audio::DEVICE));
     // From here on, nothing new is opened: on FreeBSD the game runs in
@@ -535,6 +628,8 @@ fn print_once(w: &World, mode: Mode) -> io::Result<()> {
 fn song_of(w: &World) -> &'static str {
     if w.status == Status::Won {
         "epilogue"
+    } else if w.status == Status::Title {
+        "theme"
     } else {
         w.domain().song
     }
@@ -803,5 +898,40 @@ mod tests {
             let width = line.trim_end_matches("\x1b[K").chars().count();
             assert!(width <= 80, "{width}: {line}");
         }
+    }
+
+    #[test]
+    fn the_title_has_its_name_raccoons_and_the_wizard() {
+        for text in ["THE WIZARD", "OF TAMPICO"] {
+            for ch in text.bytes().filter(|&c| c != b' ') {
+                assert!(
+                    GLYPHS.iter().any(|(g, _)| *g == ch),
+                    "no glyph for {}",
+                    ch as char
+                );
+            }
+        }
+        let f = title(0);
+        assert!((0..VIEW_H).all(|y| (0..VIEW_W).all(|x| f.get(x, y).unwrap() < 16)));
+        let count = |c: u8, y0: i32, y1: i32| {
+            (y0..y1)
+                .flat_map(|y| (0..VIEW_W).map(move |x| (x, y)))
+                .filter(|&(x, y)| f.get(x, y) == Some(c))
+                .count()
+        };
+        assert!(count(10, 2, 9) > 60, "THE WIZARD in cream");
+        assert!(count(12, 11, 18) > 60, "OF TAMPICO in orange");
+        assert_eq!(f.get(40, TITLE_BAND), Some(2), "the band ends in a line");
+        assert_eq!(
+            f.get(52 + 2, 20 + 2),
+            Some(9),
+            "the raccoon on the platform"
+        );
+        let w = World::title();
+        assert_eq!(song_of(&w), "theme");
+        assert!(hud(&w).trim_end_matches("\x1b[K").chars().count() <= 80);
+        // the raccoons run: two frames apart, the picture changes below the band
+        let g = title(7);
+        assert!((TITLE_BAND + 1..VIEW_H).any(|y| (0..VIEW_W).any(|x| f.get(x, y) != g.get(x, y))));
     }
 }

@@ -11,8 +11,8 @@ art, rules and tests are ported here, never its terminal code, its
 wins and the boss is adapted to it.
 
 **Status:** steps E, F and G are done, so The Proprietor is in the game
-(`src/boss.rs`, DESIGN.md section 24). The title screen waits for its
-asset.
+(`src/boss.rs`, DESIGN.md section 24). The title screen is drawn in code
+(DESIGN.md section 25).
 
 ## What the boss is
 
@@ -67,7 +67,7 @@ One commit per step, each with its own gate.
 | D | Boss art: three forms and cast poses, locks whole and broken, Hex, Panic, ward, shatter, as `Sprite<W, H>` | `art_is_valid` covers them | Done |
 | E | `boss.rs`: phases, locks, attack clock with warning, hostile pool of 6, minions reusing goblins and orcs, vanishing platforms. The arena's 16 tests ported to 16 subpixels per pixel | Boss tests green; determinism on the real `World` | Done |
 | F | Domain V-a and V-b, K and X, checkpoint | Retry resets the boss and keeps I–IV; the Wizard drops through the gap between the supports | Done |
-| T | Title screen (`--skip-title`) | Needs `assets/title/title.bin` | Waiting for the asset |
+| T | Title screen (`--skip-title`) | Drawn in code with a 98-byte font: no `title.bin` needed | Done |
 | G | Boss chapter in `DESIGN.md`, `README` | Every number in the manual matches the code | Done |
 | H1 | Music synthesizer and the main theme; `--render-music` | Lead and bass match the demo recording note for note | Done |
 | H2 | Live sound on FreeBSD through OSS (`/dev/dsp`, `ioctl`), in its own thread; off over SSH (`SSH_CONNECTION`), `--sound` and `--mute`; silent where there is no `/dev/dsp` | The game never waits for audio | Done |

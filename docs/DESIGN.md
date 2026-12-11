@@ -55,6 +55,7 @@ the code wins: fix the manual. Values marked *(tested)* are checked by
 22. [Glossary](#22-glossary)
 23. [Music](#23-music)
 24. [The Proprietor](#24-the-proprietor)
+25. [The title screen](#25-the-title-screen)
 
 ---
 
@@ -180,9 +181,10 @@ This one fact shapes the controls of the whole game.
   from the same read (`term::parse`). A lone `Esc` quits.
 - **Ring Zero keys:** `k` Open Ward and `x` Free Passage (section 24),
   only in the Fortress of Ring Zero.
+- **Title screen:** `j` or Enter starts; `1`–`6` start on a screen.
 - **Other keys:** `p` pause, `r` restart the domain (in the arena: retry
-  the fight), `1`–`6` jump to a screen (`6` is the arena), `q` or Ctrl-C
-  quit.
+  the fight; after the epilogue: back to the title), `1`–`6` jump to a
+  screen (`6` is the arena), `q` or Ctrl-C quit.
 
 **Consequence: no variable jump height.** Many platformers let you tap
 for a short hop and hold for a high jump. That needs key releases, which
@@ -967,6 +969,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `touching_the_proprietor_hurts` | Contact with the boss costs a life |
 | `the_fight_is_deterministic_and_winnable` | A whole fight on the real world, twice: identical, and won |
 | `a_retry_resets_the_boss_and_keeps_the_entry_lives` | The checkpoint at the arena door |
+| `the_title_waits_for_a_key`, `playing_again_goes_back_to_the_title`, `the_title_has_its_name_raccoons_and_the_wizard` | The title screen: keys, return after the epilogue, what it draws |
 | `capability_mode_refuses_new_files` (in `tests/`) | On FreeBSD the real binary enters capability mode; opening a file and an unlisted `ioctl` are refused |
 | `rights_and_requests_match_the_headers`, `the_terminal_keeps_only_what_it_needs` | Capsicum rights and `ioctl` numbers; no descriptor keeps more than it needs |
 | `every_phase_draws_valid_indices_and_warns`, `the_shield_flashes_white_when_hit`, `hud_fits_eighty_columns` | The arena on screen |
@@ -1355,3 +1358,38 @@ Last Spell* (section 23).
 
 `--domain=6` starts in the arena. Lower `boss::HP` to 3 to reach Kernel
 Panic in a few casts.
+
+---
+
+## 25. The title screen
+
+### What it is
+
+The first thing the game shows: **THE WIZARD** in cream and **OF
+TAMPICO** in orange, on a band of night sky over the Laguna del
+Carpintero. The Wizard stands at his starting place, one raccoon sits on
+the right platform and two run along the boardwalk, hopping the gaps as
+in the epilogue. The main theme plays. The status line reads
+`The Wizard of Tampico | J or Enter start | 1-6 domain | Q quit`.
+
+### How it works
+
+- **No image file.** The title is drawn in code like the rest of the
+  game. The lettering uses a 5×7 pixel font of only the 14 letters it
+  needs, one byte per row (98 bytes, `GLYPHS`), centered, with a navy
+  shadow one pixel down and right.
+- **A status, not a mode.** `Status::Title` stands in front of domain I:
+  the world does not move and ignores the game keys; only its clock runs,
+  for the stars and the raccoons *(tested)*. `j` or Enter switches to
+  `Playing` without casting a fireball; a digit starts on that screen.
+- **When it shows.** At start on a terminal, unless `--skip-title` or
+  `--domain=N` is given. `--frame` and a pipe print the game, as before.
+  After the epilogue, `r` comes back here *(tested)*.
+
+### Tuning
+
+| Value | Where | Current |
+|---|---|---|
+| Height of the night band | `TITLE_BAND` | 21 px |
+| Running raccoons | `TITLE_RACCOONS` | 2, at 1 and 1.5 px per tick |
+

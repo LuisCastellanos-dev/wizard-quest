@@ -52,6 +52,8 @@ pub enum Input {
     Dash,
     Pause,
     Restart,
+    /// Enter: leaves the title screen.
+    Start,
     Domain(usize),
     Quit,
 }
@@ -71,6 +73,8 @@ pub mod sfx {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
+    /// The title screen: the world waits, its clock runs for the animation.
+    Title,
     Playing,
     Paused,
     Won,
@@ -519,6 +523,13 @@ impl World {
         self.invulnerable == 0 || self.t % 4 < 2
     }
 
+    /// The title screen, in front of the first domain.
+    pub fn title() -> Self {
+        let mut w = World::new(0);
+        w.status = Status::Title;
+        w
+    }
+
     /// Enter screen `d` carrying `lives`.
     fn enter(&mut self, d: usize, lives: u8) {
         *self = World::new(d);
@@ -531,7 +542,9 @@ impl World {
 
     pub fn press(&mut self, k: Input) {
         match (k, self.status) {
-            (Input::Restart, Status::Won) => *self = World::new(0), // play again from the start
+            (Input::Restart, Status::Won) => *self = World::title(), // play again from the start
+            (Input::Fire | Input::Start, Status::Title) => self.status = Status::Playing,
+            (Input::Restart, Status::Title) => {}
             // The checkpoint: a retry in the arena keeps domains I-IV and
             // the lives the Wizard came in with.
             (Input::Restart, _) if self.boss.is_some() => self.enter(self.d, self.entry_lives),
@@ -544,7 +557,7 @@ impl World {
                 (self.ward, self.ward_cd) = (WARD_TICKS, WARD_COOLDOWN)
             }
             (Input::Dash, Status::Playing) if self.spells() => self.player.dash(),
-            (Input::Ward | Input::Dash, _) => {}
+            (Input::Ward | Input::Dash | Input::Start, _) => {}
             (_, Status::Playing) => self.player.press(k),
             _ => {}
         }
@@ -588,7 +601,7 @@ impl World {
     }
 
     pub fn tick(&mut self) {
-        if self.status == Status::Won {
+        if matches!(self.status, Status::Won | Status::Title) {
             self.t = self.t.wrapping_add(1); // the world keeps breathing: stars twinkle
             return;
         }
@@ -1112,5 +1125,42 @@ mod tests {
         };
         a.tick();
         assert_ne!(a.sounds & sfx::LOCK, 0);
+    }
+
+    #[test]
+    fn the_title_waits_for_a_key() {
+        let mut w = World::title();
+        let start = w.player.pos();
+        for k in [
+            Input::Right,
+            Input::Jump,
+            Input::Pause,
+            Input::Restart,
+            Input::Ward,
+        ] {
+            w.press(k);
+            w.tick();
+        }
+        assert_eq!((w.status, w.player.pos(), w.t), (Status::Title, start, 5));
+        w.press(Input::Start);
+        assert_eq!((w.status, w.d), (Status::Playing, 0));
+        let mut j = World::title();
+        j.press(Input::Fire);
+        assert_eq!(j.status, Status::Playing);
+        assert!(
+            j.fireballs.iter().all(|f| f.ttl == 0),
+            "J starts, it does not cast"
+        );
+        let mut d = World::title();
+        d.press(Input::Domain(2));
+        assert_eq!((d.status, d.d), (Status::Playing, 2));
+    }
+
+    #[test]
+    fn playing_again_goes_back_to_the_title() {
+        let mut w = World::new(5);
+        w.status = Status::Won;
+        w.press(Input::Restart);
+        assert_eq!((w.status, w.d, w.lives), (Status::Title, 0, START_LIVES));
     }
 }

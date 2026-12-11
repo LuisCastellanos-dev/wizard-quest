@@ -156,6 +156,7 @@ fn parse(b: &[u8]) -> Vec<Input> {
             b'x' | b'X' => Some(Input::Dash),
             b'p' | b'P' => Some(Input::Pause),
             b'r' | b'R' => Some(Input::Restart),
+            b'\r' | b'\n' => Some(Input::Start),
             d @ b'1'..=b'6' => Some(Input::Domain((d - b'1') as usize)),
             _ => None,
         };
@@ -185,6 +186,7 @@ mod tests {
         assert_eq!(parse(&[3]), [Input::Quit]);
         assert_eq!(parse(b"\x1b[B"), []); // down: no action
         assert_eq!(parse(b"kX6"), [Input::Ward, Input::Dash, Input::Domain(5)]);
+        assert_eq!(parse(b"\r"), [Input::Start]);
         assert_eq!(
             parse(b"j1p5"),
             [

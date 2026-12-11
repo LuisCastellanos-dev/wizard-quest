@@ -20,7 +20,8 @@ Tested on Linux Mint and FreeBSD, locally and over SSH; CI runs on both.
 cargo build --release
 ./target/release/wizard-quest                  # 24-bit color if COLORTERM says so, else 256
 ./target/release/wizard-quest --colors=16      # also --colors=24, --colors=256, --ascii
-./target/release/wizard-quest --domain=3       # start in a given domain (1-5; 6 is the arena)
+./target/release/wizard-quest --domain=3       # skip the title, start in a domain (1-5; 6 is the arena)
+./target/release/wizard-quest --skip-title     # straight into the first domain
 ./target/release/wizard-quest --frame          # print one frame and exit (screenshots)
 ./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
 ./target/release/wizard-quest --sandbox-check  # FreeBSD: show that capability mode holds
@@ -41,6 +42,7 @@ Linux systems, the game is silent.
 |---|---|
 | ← → or A D | Walk |
 | ↑, W or Space | Jump |
+| J or Enter | Start, on the title screen |
 | J | Cast a fireball |
 | K | Open Ward: a moment safe from every hit (Ring Zero) |
 | X | Free Passage: a quick dash (Ring Zero) |
