@@ -945,6 +945,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `soundtrack_fits_the_budget`, `songs_are_well_formed` | 16 KiB for all music; voices line up; valid notes |
 | `the_cave_answers_three_sixteenths_later` | The caverns' echo is the lead, delayed |
 | `drums_hiss_then_fade` | A drum hit is noise and is silent after half its length |
+| `the_music_steps_back_for_the_effects` | Live music at 5/8 of its volume, centered on silence |
 | `effects_are_short_and_play_once`, `the_newest_effect_wins` | Effects end, never loop, and match their bits |
 | `the_world_asks_for_its_sounds` | Casting, a cauldron (once), a lost life and a broken lock raise their sounds |
 | `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
@@ -1236,7 +1237,9 @@ The world never plays a sound: during a tick it only raises bits in
 `World::sounds` (`game::sfx`). After the tick, `main` hands the bits to
 the sound thread with one atomic operation and clears them. The thread
 starts the newest effect, mixes it over the song (added around the middle
-value and clamped) and drops it when it ends. One effect at a time is
+value and clamped) and drops it when it ends. While it plays live, the
+music is brought down to 5/8 of its volume (`MUSIC_LEVEL`, about −4 dB)
+so the effects stand out; the songs and `--render-music` are unchanged. One effect at a time is
 enough at this pace; a new one replaces the old. Each effect is under a
 quarter of a second and silent once it ends *(tested)*. `--song=fire`
 (or any effect id) renders it once.

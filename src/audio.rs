@@ -42,6 +42,17 @@ const FRAGMENTS: i32 = 4 << 16 | 10;
 /// Samples written per call: 23 ms.
 const CHUNK: usize = 512;
 const QUIET: usize = usize::MAX;
+/// The music plays at 5/8 of its volume under the effects (about -4 dB),
+/// so that the effects stand out. The songs themselves, and what
+/// `--render-music` writes, are not changed.
+const MUSIC_LEVEL: i32 = 5;
+
+/// Bring samples closer to silence (128): `MUSIC_LEVEL` eighths.
+fn soften(buf: &mut [u8]) {
+    for s in buf {
+        *s = (128 + (*s as i32 - 128) * MUSIC_LEVEL / 8) as u8;
+    }
+}
 
 /// Sound on unless told otherwise, except over SSH: the sound would come
 /// out of the server, not out of the player's computer.
@@ -133,7 +144,10 @@ fn run(mut dsp: std::fs::File, want: &AtomicUsize, effects: &AtomicU32) {
             player = SONGS.get(w).map(|&s| Player::new(s));
         }
         match &mut player {
-            Some(p) => p.fill(&mut buf),
+            Some(p) => {
+                p.fill(&mut buf);
+                soften(&mut buf);
+            }
             None => buf.fill(128),
         }
         if let Some(i) = newest(effects.swap(0, Ordering::Relaxed)) {
@@ -162,6 +176,13 @@ mod tests {
         assert_eq!(SNDCTL_DSP_SETFMT, 0xC004_5005);
         assert_eq!(SNDCTL_DSP_CHANNELS, 0xC004_5006);
         assert_eq!(SNDCTL_DSP_SETFRAGMENT, 0xC004_500A);
+    }
+
+    #[test]
+    fn the_music_steps_back_for_the_effects() {
+        let mut b = [128, 255, 0, 200, 56];
+        soften(&mut b);
+        assert_eq!(b, [128, 207, 48, 173, 83]);
     }
 
     #[test]
