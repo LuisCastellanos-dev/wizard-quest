@@ -909,6 +909,8 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `soundtrack_fits_the_budget`, `songs_are_well_formed` | 16 KiB for all music; voices line up; valid notes |
 | `the_cave_answers_three_sixteenths_later` | The caverns' echo is the lead, delayed |
 | `drums_hiss_then_fade` | A drum hit is noise and is silent after half its length |
+| `effects_are_short_and_play_once`, `the_newest_effect_wins` | Effects end, never loop, and match their bits |
+| `the_world_asks_for_its_sounds` | Casting, a cauldron (once), a lost life and a broken lock raise their sounds |
 | `notes_sound_at_their_pitch`, `the_loop_is_seamless` | C5 measures 523 Hz; the second loop is identical to the first |
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `every_domain_has_a_song` | Each domain's song id exists |
@@ -1107,7 +1109,7 @@ sixteenth, so repeated notes are heard as separate notes.
 ### The budget
 
 All songs and sound effects together must fit in **16 KiB**
-(`BUDGET`). The check runs when the game compiles: an over-budget
+(`BUDGET`); they use 2 190 bytes. The check runs when the game compiles: an over-budget
 soundtrack does not build.
 
 ### Hearing it
@@ -1175,6 +1177,31 @@ with something moving in the dark:
 Chords: Dm, B♭, Gm, A, Dm, E♭, B♭m, A7. The E♭ and B♭m are borrowed from
 outside the key; they are what makes it sound uneasy. The last bar's bass
 climbs A, B♭, B, C♯ back to D.
+
+### Sound effects
+
+Seven effects, written the same way as songs (a few notes at a very fast
+tempo) and played **once** on top of the music. Together they take 48
+bytes.
+
+| Effect | When | Sound |
+|---|---|---|
+| `fire` | A fireball is cast | Noise falling in pitch, 62 ms |
+| `hit` | A fireball hits a goblin or an orc | Three falling pulse notes |
+| `shield` | A fireball hits the shield | Two thin clinks |
+| `lock` | A lock breaks | A bright "ting" a fifth up |
+| `cauldron` | A cauldron is taken (*Cauldron Chaos*) | C E G C, up the octave |
+| `boss-hurt` | The Proprietor loses a point | A low triangle groan |
+| `ouch` | The Wizard loses a life | Four falling notes |
+
+The world never plays a sound: during a tick it only raises bits in
+`World::sounds` (`game::sfx`). After the tick, `main` hands the bits to
+the sound thread with one atomic operation and clears them. The thread
+starts the newest effect, mixes it over the song (added around the middle
+value and clamped) and drops it when it ends. One effect at a time is
+enough at this pace; a new one replaces the old. Each effect is under a
+quarter of a second and silent once it ends *(tested)*. `--song=fire`
+(or any effect id) renders it once.
 
 ### The arena and the epilogue
 

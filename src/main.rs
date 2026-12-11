@@ -464,7 +464,11 @@ fn main() {
     };
     if let Some(path) = &o.render_music {
         let Some(song) = music::by_id(&o.song) else {
-            let ids: Vec<_> = music::SONGS.iter().map(|s| s.id).collect();
+            let ids: Vec<_> = music::SONGS
+                .iter()
+                .chain(music::EFFECTS.iter())
+                .map(|s| s.id)
+                .collect();
             eprintln!(
                 "wizard-quest: no song {:?}; songs: {}",
                 o.song,
@@ -472,8 +476,14 @@ fn main() {
             );
             std::process::exit(2);
         };
-        // Two loops: for the theme, 26.7 s, the length of the original demo.
-        let mut samples = vec![0; 2 * song.len_samples() as usize];
+        // Songs loop twice (the theme: 26.7 s, the length of the original
+        // demo); effects play once.
+        let loops = if music::EFFECTS.iter().any(|e| e.id == song.id) {
+            1
+        } else {
+            2
+        };
+        let mut samples = vec![0; loops * song.len_samples() as usize];
         music::Player::new(song).fill(&mut samples);
         if let Err(e) = std::fs::write(path, music::wav(&samples)) {
             eprintln!("wizard-quest: {path}: {e}");
@@ -546,7 +556,9 @@ fn play(mut world: World, mode: Mode, audio: Option<audio::Audio>) -> io::Result
                     .position(|s| s.id == song_of(&world))
                     .unwrap_or(0),
             );
+            a.effects(world.sounds);
         }
+        world.sounds = 0;
         let mut buf = String::from("\x1b[H");
         buf.push_str(&scene(&world).to_ansi(mode));
         buf.push_str(&hud(&world));

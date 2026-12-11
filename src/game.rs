@@ -56,6 +56,19 @@ pub enum Input {
     Quit,
 }
 
+/// Sound effects the game asks for, one bit each, in the order of
+/// `music::EFFECTS`. The world only sets them; `main` hands them to the
+/// sound thread and clears them.
+pub mod sfx {
+    pub const FIRE: u32 = 1 << 0;
+    pub const HIT: u32 = 1 << 1;
+    pub const SHIELD: u32 = 1 << 2;
+    pub const LOCK: u32 = 1 << 3;
+    pub const CAULDRON: u32 = 1 << 4;
+    pub const BOSS_HURT: u32 = 1 << 5;
+    pub const OUCH: u32 = 1 << 6;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Playing,
@@ -464,6 +477,8 @@ pub struct World {
     pub boss: Option<Boss>,
     pub ward: u8,
     pub ward_cd: u8,
+    /// `sfx` bits raised since `main` last took them.
+    pub sounds: u32,
     invulnerable: u8,
     cooldown: u8,
 }
@@ -489,6 +504,7 @@ impl World {
             boss: (DOMAINS[d].screen == Screen::Arena).then(Boss::new),
             ward: 0,
             ward_cd: 0,
+            sounds: 0,
             invulnerable: 0,
             cooldown: 0,
         }
@@ -551,6 +567,7 @@ impl World {
                 origin: fx,
             };
             self.cooldown = FIRE_COOLDOWN;
+            self.sounds |= sfx::FIRE;
         }
     }
 
@@ -562,6 +579,7 @@ impl World {
     }
 
     fn lose_life(&mut self) {
+        self.sounds |= sfx::OUCH;
         self.lives = self.lives.saturating_sub(1);
         self.invulnerable = INVULNERABLE;
         if self.lives == 0 {
@@ -623,6 +641,7 @@ impl World {
                 };
                 // Locks first, then minions, then the boss himself.
                 if self.boss.as_mut().is_some_and(|b| b.strike_lock(&r)) {
+                    self.sounds |= sfx::LOCK;
                     f.ttl = 0;
                     break;
                 }
@@ -632,10 +651,15 @@ impl World {
                     .find(|e| e.hp > 0 && e.rect().hits(&r))
                 {
                     e.hp -= 1;
+                    self.sounds |= sfx::HIT;
                     f.ttl = 0;
                     break;
                 }
                 if let Some(s) = self.boss.as_mut().and_then(|b| b.strike_body(&r)) {
+                    self.sounds |= match s {
+                        Struck::Shield => sfx::SHIELD,
+                        _ => sfx::BOSS_HURT,
+                    };
                     f.ttl = 0;
                     if matches!(s, Struck::NextPhase | Struck::Defeated) {
                         self.enemies.clear();
@@ -659,8 +683,9 @@ impl World {
         }
 
         for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
-            if (Rect { x, y, w: 5, h: 5 }).hits(&body) {
+            if !self.taken[i] && (Rect { x, y, w: 5, h: 5 }).hits(&body) {
                 self.taken[i] = true;
+                self.sounds |= sfx::CAULDRON;
             }
         }
 
@@ -1058,5 +1083,34 @@ mod tests {
         w.press(Input::Restart);
         assert_eq!((w.d, w.lives, w.status), (ARENA, 2, Status::Playing));
         assert_eq!(w.boss, Some(Boss::new()));
+    }
+
+    #[test]
+    fn the_world_asks_for_its_sounds() {
+        let mut w = World::new(0);
+        w.press(Input::Fire);
+        assert_eq!(w.sounds, sfx::FIRE);
+        w.sounds = 0;
+        let (cx, cy) = DOMAINS[0].cauldrons[0];
+        w.player = Player::new(cx - 4, cy - 2);
+        w.tick();
+        assert_ne!(w.sounds & sfx::CAULDRON, 0, "a cauldron taken");
+        w.sounds = 0;
+        w.tick();
+        assert_eq!(w.sounds & sfx::CAULDRON, 0, "only once per cauldron");
+        w.hurt();
+        assert_ne!(w.sounds & sfx::OUCH, 0);
+
+        let mut a = World::new(5);
+        let (x, y) = boss::LOCKS[0];
+        a.fireballs[0] = Fireball {
+            x: x - 3,
+            y: y + 1,
+            dir: 1,
+            ttl: 5,
+            origin: x - 3,
+        };
+        a.tick();
+        assert_ne!(a.sounds & sfx::LOCK, 0);
     }
 }

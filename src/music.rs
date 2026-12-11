@@ -118,6 +118,21 @@ impl Player {
         }
     }
 
+    /// A sound effect plays once: done after its last sample.
+    pub fn finished(&self) -> bool {
+        self.n >= self.song.len_samples()
+    }
+
+    /// Adds this player's sound on top of `out`, until it finishes.
+    pub fn mix_into(&mut self, out: &mut [u8]) {
+        for s in out {
+            if self.finished() {
+                return;
+            }
+            *s = mix(*s, self.sample());
+        }
+    }
+
     pub fn fill(&mut self, out: &mut [u8]) {
         for s in out {
             *s = self.sample();
@@ -187,6 +202,11 @@ impl Player {
     }
 }
 
+/// Two 8-bit unsigned samples added around the middle value, clamped.
+pub fn mix(a: u8, b: u8) -> u8 {
+    (a as i32 + b as i32 - 128).clamp(0, 255) as u8
+}
+
 /// A RIFF WAVE file around 8-bit mono samples, for `--render-music`.
 pub fn wav(samples: &[u8]) -> Vec<u8> {
     let mut f = Vec::with_capacity(44 + samples.len());
@@ -212,9 +232,13 @@ pub fn wav(samples: &[u8]) -> Vec<u8> {
 /// Every song, for the budget check.
 pub const SONGS: [&Song; 4] = [&THEME, &CAVERNS, &BOSS, &FREE];
 
-/// The song with this id.
+/// The song or effect with this id.
 pub fn by_id(id: &str) -> Option<&'static Song> {
-    SONGS.iter().copied().find(|s| s.id == id)
+    SONGS
+        .iter()
+        .chain(EFFECTS.iter())
+        .copied()
+        .find(|s| s.id == id)
 }
 
 // The budget is checked when the game is compiled: a soundtrack over
@@ -223,6 +247,11 @@ const _: () = {
     let (mut i, mut total) = (0, 0);
     while i < SONGS.len() {
         total += SONGS[i].bytes();
+        i += 1;
+    }
+    i = 0;
+    while i < EFFECTS.len() {
+        total += EFFECTS[i].bytes();
         i += 1;
     }
     assert!(total <= BUDGET, "the soundtrack is over its 16 KiB budget");
@@ -540,19 +569,111 @@ const FREE_DRUMS: &[u8] = &[
     0x00, 2, 0x74, 2, 0x64, 2, 0x74, 2, 0x64, 1, 0x64, 1, 0x64, 2, 0x00, 4, // C: hat snare hat snare snare snare
 ];
 
+// ---------------------------------------------------------- Sound effects
+
+/// Effects in the order of `game::Sfx` bits; when several start in the
+/// same tick, the last one wins.
+pub const EFFECTS: [&Song; 7] = [&FIRE, &HIT, &SHIELD, &LOCK, &CAULDRON, &BOSS_HURT, &OUCH];
+
+const fn effect(id: &'static str, bpm: u32, voices: &'static [Voice]) -> Song {
+    Song {
+        id,
+        name: id,
+        bpm,
+        voices,
+    }
+}
+
+/// A cast: a short hiss that falls in pitch. 62 ms.
+pub const FIRE: Song = effect(
+    "fire",
+    1200,
+    &[Voice {
+        wave: Wave::Noise,
+        volume: 26,
+        notes: &[112, 1, 108, 1, 104, 1, 100, 2],
+    }],
+);
+
+/// A fireball hits a goblin or an orc.
+pub const HIT: Song = effect(
+    "hit",
+    1200,
+    &[Voice {
+        wave: Wave::Pulse { duty: 4 },
+        volume: 30,
+        notes: &[84, 1, 76, 1, 69, 2],
+    }],
+);
+
+/// The shield holds: two thin clinks.
+pub const SHIELD: Song = effect(
+    "shield",
+    1200,
+    &[Voice {
+        wave: Wave::Pulse { duty: 1 },
+        volume: 26,
+        notes: &[91, 1, 0, 1, 91, 2],
+    }],
+);
+
+/// A lock breaks: a bright "ting" a fifth higher.
+pub const LOCK: Song = effect(
+    "lock",
+    1200,
+    &[Voice {
+        wave: Wave::Pulse { duty: 2 },
+        volume: 30,
+        notes: &[96, 1, 0, 1, 103, 3],
+    }],
+);
+
+/// Cauldron Chaos: a cauldron taken, C E G C up the octave.
+pub const CAULDRON: Song = effect(
+    "cauldron",
+    600,
+    &[Voice {
+        wave: Wave::Pulse { duty: 2 },
+        volume: 30,
+        notes: &[84, 1, 88, 1, 91, 1, 96, 3],
+    }],
+);
+
+/// The Proprietor is hurt: a low groan.
+pub const BOSS_HURT: Song = effect(
+    "boss-hurt",
+    900,
+    &[Voice {
+        wave: Wave::Triangle,
+        volume: 50,
+        notes: &[57, 1, 52, 1, 45, 3],
+    }],
+);
+
+/// The Wizard loses a life: four falling notes.
+pub const OUCH: Song = effect(
+    "ouch",
+    480,
+    &[Voice {
+        wave: Wave::Pulse { duty: 4 },
+        volume: 30,
+        notes: &[76, 1, 72, 1, 67, 1, 60, 3],
+    }],
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn soundtrack_fits_the_budget() {
-        let total: usize = SONGS.iter().map(|s| s.bytes()).sum();
+        let total: usize = SONGS.iter().chain(EFFECTS.iter()).map(|s| s.bytes()).sum();
         assert!(total <= BUDGET, "{total} bytes");
     }
 
     #[test]
     fn songs_are_well_formed() {
-        for s in SONGS {
+        for s in SONGS.iter().chain(EFFECTS.iter()) {
             assert!(s.voices.len() <= 4);
             for v in s.voices {
                 assert_eq!(v.notes.len() % 2, 0, "{}", s.name);
@@ -594,6 +715,52 @@ mod tests {
         }
         assert_eq!(by_id("caverns").map(|s| s.name), Some("Spectral Mischief"));
         assert!(by_id("epilogue").is_some(), "the epilogue's song");
+    }
+
+    #[test]
+    fn effects_are_short_and_play_once() {
+        for e in EFFECTS {
+            assert!(e.len_samples() < RATE as u64 / 4, "{}: under 0.25 s", e.id);
+            let mut out = vec![128; e.len_samples() as usize + 1000];
+            let mut p = Player::new(e);
+            p.mix_into(&mut out);
+            assert!(p.finished(), "{}", e.id);
+            assert!(out[..500].iter().any(|&s| s != 128), "{}: audible", e.id);
+            assert!(
+                out[out.len() - 1000..].iter().all(|&s| s == 128),
+                "{}: once",
+                e.id
+            );
+        }
+        use crate::game::sfx;
+        let bits = [
+            sfx::FIRE,
+            sfx::HIT,
+            sfx::SHIELD,
+            sfx::LOCK,
+            sfx::CAULDRON,
+            sfx::BOSS_HURT,
+            sfx::OUCH,
+        ];
+        let ids = [
+            "fire",
+            "hit",
+            "shield",
+            "lock",
+            "cauldron",
+            "boss-hurt",
+            "ouch",
+        ];
+        for (i, e) in EFFECTS.iter().enumerate() {
+            assert_eq!(
+                (bits[i], e.id),
+                (1 << i, ids[i]),
+                "bit order matches EFFECTS"
+            );
+        }
+        assert_eq!(mix(128, 200), 200);
+        assert_eq!(mix(250, 250), 255);
+        assert_eq!(mix(5, 5), 0);
     }
 
     #[test]

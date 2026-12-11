@@ -6,12 +6,12 @@
 //! device is missing, busy or refuses 8-bit mono at 22 050 Hz, the thread
 //! ends and the game goes on in silence.
 
-use crate::music::{Player, RATE, SONGS};
+use crate::music::{Player, EFFECTS, RATE, SONGS};
 use crate::term::ioctl;
 use std::ffi::c_ulong;
 use std::io::Write;
 use std::os::fd::AsRawFd;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
@@ -46,6 +46,7 @@ pub fn over_ssh() -> bool {
 
 pub struct Audio {
     want: Arc<AtomicUsize>,
+    effects: Arc<AtomicU32>,
     #[allow(dead_code)] // joined only by the tests
     thread: JoinHandle<()>,
 }
@@ -53,9 +54,21 @@ pub struct Audio {
 impl Audio {
     pub fn start(device: &'static str) -> Audio {
         let want = Arc::new(AtomicUsize::new(QUIET));
-        let w = Arc::clone(&want);
-        let thread = std::thread::spawn(move || run(device, &w));
-        Audio { want, thread }
+        let effects = Arc::new(AtomicU32::new(0));
+        let (w, e) = (Arc::clone(&want), Arc::clone(&effects));
+        let thread = std::thread::spawn(move || run(device, &w, &e));
+        Audio {
+            want,
+            effects,
+            thread,
+        }
+    }
+
+    /// Start the effects whose bits are set (`EFFECTS[bit]`). Never blocks.
+    pub fn effects(&self, bits: u32) {
+        if bits != 0 {
+            self.effects.fetch_or(bits, Ordering::Relaxed);
+        }
     }
 
     /// Play `SONGS[i]`; a new song starts from the beginning. Never blocks.
@@ -75,7 +88,12 @@ fn set(fd: i32, request: c_ulong, want: i32) -> bool {
     }
 }
 
-fn run(device: &str, want: &AtomicUsize) {
+/// The effect to start for these bits: the highest one wins.
+fn newest(bits: u32) -> Option<usize> {
+    (bits != 0).then(|| 31 - bits.leading_zeros() as usize)
+}
+
+fn run(device: &str, want: &AtomicUsize, effects: &AtomicU32) {
     let Ok(mut dsp) = std::fs::OpenOptions::new().write(true).open(device) else {
         return;
     };
@@ -88,6 +106,7 @@ fn run(device: &str, want: &AtomicUsize) {
         return; // not a sound device, or not one we can use
     }
     let (mut now, mut player) = (QUIET, None);
+    let mut effect: Option<Player> = None;
     let mut buf = [0u8; CHUNK];
     loop {
         let w = want.load(Ordering::Relaxed);
@@ -98,6 +117,15 @@ fn run(device: &str, want: &AtomicUsize) {
         match &mut player {
             Some(p) => p.fill(&mut buf),
             None => buf.fill(128),
+        }
+        if let Some(i) = newest(effects.swap(0, Ordering::Relaxed)) {
+            effect = EFFECTS.get(i).map(|&e| Player::new(e));
+        }
+        if let Some(e) = &mut effect {
+            e.mix_into(&mut buf);
+            if e.finished() {
+                effect = None;
+            }
         }
         // Blocks until the device has room: this is what paces the thread.
         if dsp.write_all(&buf).is_err() {
@@ -116,6 +144,13 @@ mod tests {
         assert_eq!(SNDCTL_DSP_SETFMT, 0xC004_5005);
         assert_eq!(SNDCTL_DSP_CHANNELS, 0xC004_5006);
         assert_eq!(SNDCTL_DSP_SETFRAGMENT, 0xC004_500A);
+    }
+
+    #[test]
+    fn the_newest_effect_wins() {
+        assert_eq!(newest(0), None);
+        assert_eq!(newest(0b1), Some(0));
+        assert_eq!(newest(0b100_0101), Some(6));
     }
 
     #[test]
