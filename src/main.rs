@@ -530,6 +530,7 @@ const USAGE: &str =
        wizard-quest --render-music=FILE.wav [--song=theme|caverns|visitor|boss|epilogue]\n\
 needs a terminal of at least 80x23\n\
 music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it\n\
+       --sound-to=FIFO   raw sound into a named pipe for a player (Linux: aplay)\n\
 wizard-quest --sandbox-check   (FreeBSD: show that capability mode holds)";
 
 struct Options {
@@ -544,6 +545,8 @@ struct Options {
     title: bool,
     /// `--sound` or `--mute`; otherwise on, except over SSH.
     sound: Option<bool>,
+    /// `--sound-to=FIFO`: raw samples into a named pipe instead of /dev/dsp.
+    sound_to: Option<String>,
 }
 
 /// Color mode comes from an explicit argument, otherwise from `COLORTERM`
@@ -556,6 +559,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         render_music: None,
         song: "theme".to_owned(),
         sound: None,
+        sound_to: None,
         sandbox_check: false,
         title: true,
     };
@@ -569,6 +573,9 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--frame" => o.frame = true,
             "--sound" => o.sound = Some(true),
             "--mute" => o.sound = Some(false),
+            _ if a.starts_with("--sound-to=") => {
+                o.sound_to = Some(a["--sound-to=".len()..].to_owned())
+            }
             "--sandbox-check" => o.sandbox_check = true,
             "--skip-title" => o.title = false,
             _ if a.starts_with("--song=") => o.song = a["--song=".len()..].to_owned(),
@@ -650,8 +657,15 @@ fn main() {
     } else {
         World::new(o.domain)
     };
-    let audio = (tty && audio::wanted(o.sound, audio::over_ssh()))
-        .then(|| audio::Audio::start(audio::DEVICE));
+    // --sound-to asks for sound by itself, even over SSH; --mute still wins
+    let audio = match (&o.sound_to, o.sound) {
+        _ if !tty => None,
+        (_, Some(false)) => None,
+        (Some(fifo), _) => Some(audio::Audio::start_raw(fifo)),
+        (None, flag) => {
+            audio::wanted(flag, audio::over_ssh()).then(|| audio::Audio::start(audio::DEVICE))
+        }
+    };
     // From here on, nothing new is opened: on FreeBSD the game runs in
     // capability mode. Elsewhere this changes nothing.
     let _ = sandbox::enter();

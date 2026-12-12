@@ -7,6 +7,11 @@
 //! of the song it wants in an atomic, so it never waits for audio. If the
 //! device is missing, busy or refuses 8-bit mono at 22 050 Hz, the thread
 //! ends and the game goes on in silence.
+//!
+//! Systems without OSS (Linux) can still play the sound: with
+//! `--sound-to=FIFO` the same samples go, raw, into a named pipe that a
+//! player such as `aplay` reads (`Audio::start_raw`). The pipe is kept
+//! small, so the sound stays at most a fifth of a second behind.
 
 use crate::music::{Player, EFFECTS, RATE, SONGS};
 use crate::term::ioctl;
@@ -64,6 +69,44 @@ pub fn over_ssh() -> bool {
     std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some()
 }
 
+extern "C" {
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+}
+const F_GETFL: i32 = 3;
+const F_SETFL: i32 = 4;
+#[cfg(target_os = "linux")]
+const O_NONBLOCK: i32 = 0o4000;
+#[cfg(not(target_os = "linux"))]
+const O_NONBLOCK: i32 = 4; // FreeBSD and the other BSDs
+/// Linux: shrink a pipe to one page, 4096 samples or 186 ms of sound.
+#[cfg(target_os = "linux")]
+const F_SETPIPE_SZ: i32 = 1031;
+
+/// Open the named pipe `path` for writing, if it is one and a player
+/// already reads it. Never waits: with no reader there is no sound.
+fn open_fifo(path: &str) -> Option<std::fs::File> {
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    if !std::fs::metadata(path).ok()?.file_type().is_fifo() {
+        return None; // never fill a regular file with endless sound
+    }
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let fd = f.as_raw_fd();
+    unsafe {
+        // writes block from now on: the reader paces the sound thread
+        let flags = fcntl(fd, F_GETFL);
+        if flags == -1 || fcntl(fd, F_SETFL, flags & !O_NONBLOCK) == -1 {
+            return None;
+        }
+        #[cfg(target_os = "linux")]
+        fcntl(fd, F_SETPIPE_SZ, 4096); // a wish: the default is 64 KiB, 3 s
+    }
+    Some(f)
+}
+
 pub struct Audio {
     want: Arc<AtomicUsize>,
     effects: Arc<AtomicU32>,
@@ -81,12 +124,31 @@ impl Audio {
                 ioctls: &IOCTLS,
             });
         }
+        Self::spawn(dsp, true)
+    }
+
+    /// Raw samples (8-bit unsigned, mono, 22 050 Hz) into the named pipe
+    /// `path`, for a player that reads it, such as
+    /// `aplay -t raw -f U8 -r 22050 -c 1 PATH`.
+    pub fn start_raw(path: &str) -> Audio {
+        let pipe = open_fifo(path);
+        if let Some(p) = &pipe {
+            crate::sandbox::limit(&crate::sandbox::Limit {
+                fd: p.as_raw_fd(),
+                rights: &[crate::sandbox::CAP_WRITE],
+                ioctls: &[],
+            });
+        }
+        Self::spawn(pipe, false)
+    }
+
+    fn spawn(out: Option<std::fs::File>, oss: bool) -> Audio {
         let want = Arc::new(AtomicUsize::new(QUIET));
         let effects = Arc::new(AtomicU32::new(0));
         let (w, e) = (Arc::clone(&want), Arc::clone(&effects));
         let thread = std::thread::spawn(move || {
-            if let Some(d) = dsp {
-                run(d, &w, &e)
+            if let Some(d) = out {
+                run(d, oss, &w, &e)
             }
         });
         Audio {
@@ -125,14 +187,17 @@ fn newest(bits: u32) -> Option<usize> {
     (bits != 0).then(|| 31 - bits.leading_zeros() as usize)
 }
 
-fn run(mut dsp: std::fs::File, want: &AtomicUsize, effects: &AtomicU32) {
+/// `oss`: configure an OSS device first; a pipe takes the samples as they are.
+fn run(mut dsp: std::fs::File, oss: bool, want: &AtomicUsize, effects: &AtomicU32) {
     let fd = dsp.as_raw_fd();
-    set(fd, SNDCTL_DSP_SETFRAGMENT, FRAGMENTS); // a wish, not a requirement
-    if !(set(fd, SNDCTL_DSP_SETFMT, AFMT_U8)
-        && set(fd, SNDCTL_DSP_CHANNELS, 1)
-        && set(fd, SNDCTL_DSP_SPEED, RATE as i32))
-    {
-        return; // not a sound device, or not one we can use
+    if oss {
+        set(fd, SNDCTL_DSP_SETFRAGMENT, FRAGMENTS); // a wish, not a requirement
+        if !(set(fd, SNDCTL_DSP_SETFMT, AFMT_U8)
+            && set(fd, SNDCTL_DSP_CHANNELS, 1)
+            && set(fd, SNDCTL_DSP_SPEED, RATE as i32))
+        {
+            return; // not a sound device, or not one we can use
+        }
     }
     let (mut now, mut player) = (QUIET, None);
     let mut effect: Option<Player> = None;
@@ -215,6 +280,67 @@ mod tests {
         a.play(0);
         a.thread.join().unwrap(); // the ioctls fail: the thread gives up
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    fn mkfifo(name: &str) -> String {
+        let path = std::env::temp_dir().join(format!("wq-{name}-{}", std::process::id()));
+        let path = path.to_str().unwrap().to_owned();
+        let _ = std::fs::remove_file(&path);
+        let ok = std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "mkfifo {path}");
+        path
+    }
+
+    #[test]
+    fn a_pipe_without_a_reader_means_silence_not_a_hang() {
+        let path = mkfifo("noreader");
+        let a = Audio::start_raw(&path);
+        a.play(0);
+        a.thread.join().unwrap(); // the open fails at once: no reader
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn never_streams_into_a_regular_file() {
+        let path = std::env::temp_dir().join(format!("wq-plain-{}", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        let a = Audio::start_raw(path.to_str().unwrap());
+        a.play(0);
+        a.thread.join().unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn the_song_flows_into_a_pipe() {
+        use std::io::Read;
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = mkfifo("reader");
+        // the reader comes first, as aplay does
+        let mut r = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NONBLOCK)
+            .open(&path)
+            .unwrap();
+        let a = Audio::start_raw(&path);
+        a.play(0);
+        let (mut got, mut buf) = (Vec::new(), [0u8; 4096]);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while got.len() < 8000 && std::time::Instant::now() < until {
+            match r.read(&mut buf) {
+                Ok(n) => got.extend_from_slice(&buf[..n]),
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        }
+        assert!(got.len() >= 8000, "only {} samples", got.len());
+        assert!(got.iter().any(|&s| s != 128), "the theme, not silence");
+        drop(r); // the player stops: the next write fails and the thread ends
+        a.thread.join().unwrap();
         std::fs::remove_file(&path).unwrap();
     }
 }

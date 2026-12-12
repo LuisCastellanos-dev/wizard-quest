@@ -956,6 +956,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `every_domain_has_a_song` | Each domain's song id exists |
 | `ioctl_numbers_match_soundcard_h` | The OSS requests are the ones in `<sys/soundcard.h>` |
+| `a_pipe_without_a_reader_means_silence_not_a_hang`, `never_streams_into_a_regular_file`, `the_song_flows_into_a_pipe` | `--sound-to`: no reader, a regular file, and a real pipe with a reader |
 | `muted_over_ssh_unless_asked` | Off over SSH; `--sound` and `--mute` win |
 | `no_device_means_silence_not_a_hang`, `never_writes_to_something_that_is_not_a_sound_device` | Without a usable device the sound thread ends and writes nothing |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
@@ -1187,6 +1188,25 @@ domain changes the song quickly.
 emulation, a FreeBSD without a sound driver), busy, or refuses the
 format, the thread ends and the game plays on in silence. It never writes
 to a file that is not a sound device *(tested)*.
+
+**Sound through a pipe (Linux).** Linux has dropped OSS, and Ubuntu 24.04
+dropped `padsp`, its old OSS wrapper, too. With `--sound-to=FIFO` the same
+samples go raw (8-bit unsigned, mono, 22 050 Hz) into a named pipe that a
+player reads, such as `aplay -t raw -f U8 -r 22050 -c 1 FIFO`; nothing is
+added to the game, and the player is optional. The rules:
+
+- Only a named pipe is accepted, never a regular file, which would fill
+  with endless sound *(tested)*.
+- The pipe is opened without waiting: if no player reads it yet, there is
+  no sound and the game does not hang *(tested)*. Then writes block, and
+  the player's pace drives the sound thread as the device does with OSS.
+- On Linux the pipe is shrunk to one page (4096 samples, 186 ms), so a
+  new song or an effect is heard quickly; the default 64 KiB would be
+  three seconds late.
+- When the player stops, the next write fails and the sound thread ends;
+  the game plays on *(tested)*.
+- `--sound-to` asks for sound by itself, even over SSH; `--mute` still
+  wins. On FreeBSD the pipe keeps only the right to write.
 
 **Over SSH the sound is off** (`SSH_CONNECTION` or `SSH_TTY` set): it
 would come out of the server, not out of the player's computer.

@@ -35,8 +35,19 @@ it prints a single frame and exits.
 
 Music plays on FreeBSD through `/dev/dsp` (load a sound driver, e.g.
 `snd_hda`, if `cat /dev/sndstat` shows none). Over SSH it is off, since
-the sound would come out of the server. Without `/dev/dsp`, as on most
-Linux systems, the game is silent.
+the sound would come out of the server.
+
+Linux has no `/dev/dsp`, but the game can hand its sound to a player
+through a named pipe (`aplay` comes with ALSA; nothing is added to the
+game):
+
+```sh
+mkfifo /tmp/wq.pcm
+aplay -q -t raw -f U8 -r 22050 -c 1 --buffer-time=100000 /tmp/wq.pcm &
+./target/release/wizard-quest --sound-to=/tmp/wq.pcm
+```
+
+Without either, the game is silent.
 
 | Key | Action |
 |---|---|
