@@ -719,8 +719,9 @@ the story, each star is a running process.
 **Special cases:**
 
 - **Forgotten Caverns:** no stars (a cave has no sky).
-- **Fortress of Ring Zero:** every star stays dark gray, **frozen**,
-  until the daemon is free. Then they twinkle again *(tested)*.
+- **Fortress of Ring Zero** and the **Puente Tampico** before it: every
+  star stays dark gray, **frozen**, until the daemon is free. Then they
+  twinkle again *(tested)*.
 
 **Where they are visible today:**
 
@@ -730,6 +731,7 @@ the story, each star is a running process.
 | Playa Miramar | no | Sunset sky uses index 1 |
 | Forgotten Caverns | no | Disabled (cave) |
 | Hanging Pass | no | Sky uses index 1 |
+| Puente Tampico (vestibule of V) | yes, frozen | Sky is index 0 |
 | Fortress of Ring Zero | yes, frozen | Sky is index 0 |
 
 To show stars in Miramar or Hanging Pass, paint their sky with index 0.
@@ -1152,8 +1154,8 @@ sixteenth, so repeated notes are heard as separate notes.
 ### The budget
 
 All songs and sound effects together must fit in **16 KiB**
-(`BUDGET`); they use 2 190 bytes. The check runs when the game compiles: an over-budget
-soundtrack does not build.
+(`BUDGET`); they use 2 694 bytes. The check runs when the game
+compiles: an over-budget soundtrack does not build.
 
 ### Hearing it
 
@@ -1162,8 +1164,8 @@ soundtrack does not build.
 ```
 
 writes two loops of the main theme (26.7 s) as an 8-bit WAV file that any
-player opens. `--song=` picks another song: `caverns`, `boss` or
-`epilogue`.
+player opens. `--song=` picks another song: `caverns`, `visitor`, `boss`
+or `epilogue`.
 
 ### Playing it in the game
 
@@ -1252,6 +1254,7 @@ quarter of a second and silent once it ends *(tested)*. `--song=fire`
 
 | Song | Where | Tempo, key | Length | Bytes | Voices |
 |---|---|---|---|---|---|
+| *Lights over the Panuco* | The Puente Tampico, where the visitor waits | 96 BPM, C Lydian | 20 s | 504 | Triangle lead in long notes, like a theremin; a ship's computer bleeping chord tones three against four; soft pulse bass; a faint hat |
 | *The Last Spell* | The arena of The Proprietor | 160 BPM, A minor | 12 s | 752 | Lead 2/8, rising arpeggio 4/8 in sixteenths, octave bass in eighths, drums with a snare roll at the end |
 | *The Daemon Is Free!* | The epilogue | 132 BPM, C major | 14.5 s | 426 | Lead 2/8, chord stabs 1/8 off the beat, root-and-fifth bass, light drums |
 
@@ -1266,7 +1269,7 @@ Wizard hears after the fight.
 |---|---|---|---|---|
 | Sample rate | `RATE` | 22 050 Hz | Dull, aliasing | More CPU and bytes per second |
 | Voice volume | `Voice::volume` | 44 / 10 / 40 | Voice lost in the mix | Clipping when voices add up (keep the sum under 127) |
-| Tempo | `Song::bpm` | 144 theme, 100 caverns, 160 arena, 132 epilogue | Drags | Frantic |
+| Tempo | `Song::bpm` | 144 theme, 100 caverns, 96 bridge, 160 arena, 132 epilogue | Drags | Frantic |
 
 ---
 
@@ -1275,7 +1278,12 @@ Wizard hears after the fight.
 ### What it is
 
 The Fortress of Ring Zero, domain V, has two screens. The **vestibule**
-has no enemies and no cauldrons; its door is open. There the Wizard
+is the **Puente Tampico** at night: its two inverted-Y pylons and fans of
+stays, the arched deck with its lamps, the far bank of the Pánuco and
+the lamps' reflections moving on the water (background 5, original pixel
+art; the stars are frozen as over the fortress). It has no enemies and
+no cauldrons; its door is open, and its song is *Lights over the
+Panuco* (section 23). There the Wizard
 learns two spells for the last fight from **the visitor**: a gray
 traveler (10 × 20, tall and thin, a head above the Wizard) with large black eyes, a backpack and a torta de la
 barda, gray so he is never taken for a goblin or an orc. He blinks now

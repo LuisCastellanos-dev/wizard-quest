@@ -26,7 +26,7 @@ cargo build --release
 ./target/release/wizard-quest --mute           # no music (--sound forces it on over SSH)
 ./target/release/wizard-quest --sandbox-check  # FreeBSD: show that capability mode holds
 ./target/release/wizard-quest --render-music=theme.wav   # the main theme, synthesized, as a WAV file
-./target/release/wizard-quest --render-music=boss.wav --song=boss   # also caverns, epilogue
+./target/release/wizard-quest --render-music=boss.wav --song=boss   # also caverns, visitor, epilogue
 cargo test
 ```
 

@@ -122,9 +122,9 @@ pub const DOMAINS: [Domain; 6] = [
         cauldrons: &[(18, 22), (45, 22)],
     },
     Domain {
-        name: "Fortress of Ring Zero",
-        song: "theme",
-        art: 4,
+        name: "Puente Tampico",
+        song: "visitor",
+        art: 5,
         screen: Screen::Vestibule,
         map: [
             "          ",

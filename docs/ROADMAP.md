@@ -85,6 +85,7 @@ FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
 | The Great Wizard's Quest | Title and Laguna del Carpintero (done) |
 | Cauldron Chaos | Short cue when a cauldron is taken (done, an effect) |
 | Spectral Mischief | Forgotten Caverns (done) |
+| Lights over the Panuco | The Puente Tampico, before Ring Zero (done) |
 | The Last Spell | The arena of The Proprietor (done) |
 | The Daemon Is Free! | The epilogue (done) |
 

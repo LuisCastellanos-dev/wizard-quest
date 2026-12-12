@@ -164,7 +164,7 @@ fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
         for s in sky {
             if f.get(s.x, s.y) == Some(0) {
                 let phase = t.wrapping_add(s.phase) % s.period;
-                let c = if d == 4 && w.status != Status::Won {
+                let c = if (d == 4 || d == 5) && w.status != Status::Won {
                     14
                 } else if phase < 2 {
                     15
@@ -230,6 +230,17 @@ fn backdrop(f: &mut Frame, w: &World, d: usize, sky: &[game::Star]) {
                 &BAT_1
             };
             f.blit(bat, (t % 70) as i32, 10 + wave(t, 2, 0, 3), false);
+        }
+        5 => {
+            // the lamps of the deck shine on the Pánuco; the ripples move
+            for x in (3..VIEW_W).step_by(10) {
+                for y in 31..VIEW_H {
+                    if (y as u32 * 5 + x as u32 + t / 3).is_multiple_of(2) {
+                        let c = if y < 36 { 12 } else { 7 };
+                        f.rect(x + (y / 3 + (t / 6) as i32) % 2, y, 1, 1, c);
+                    }
+                }
+            }
         }
         _ => {}
     }
@@ -516,7 +527,7 @@ fn hud(w: &World) -> String {
 
 const USAGE: &str =
     "usage: wizard-quest [--domain=1..6 | --skip-title] [--frame] [--colors=24|256|16 | --ascii]\n\
-       wizard-quest --render-music=FILE.wav [--song=theme|caverns|boss|epilogue]\n\
+       wizard-quest --render-music=FILE.wav [--song=theme|caverns|visitor|boss|epilogue]\n\
 needs a terminal of at least 80x23\n\
 music: FreeBSD /dev/dsp, off over SSH; --mute to silence it, --sound to force it\n\
 wizard-quest --sandbox-check   (FreeBSD: show that capability mode holds)";
