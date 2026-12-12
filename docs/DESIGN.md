@@ -969,6 +969,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `touching_the_proprietor_hurts` | Contact with the boss costs a life |
 | `the_fight_is_deterministic_and_winnable` | A whole fight on the real world, twice: identical, and won |
 | `a_retry_resets_the_boss_and_keeps_the_entry_lives` | The checkpoint at the arena door |
+| `the_visitor_waits_in_the_vestibule_and_speaks_up_close`, `the_saucer_flies_above_everything` | The visitor and his saucer: where, when he speaks, how high it flies |
 | `the_title_waits_for_a_key`, `playing_again_goes_back_to_the_title`, `the_title_has_its_name_raccoons_and_the_wizard` | The title screen: keys, return after the epilogue, what it draws |
 | `capability_mode_refuses_new_files` (in `tests/`) | On FreeBSD the real binary enters capability mode; opening a file and an unlisted `ioctl` are refused |
 | `rights_and_requests_match_the_headers`, `the_terminal_keeps_only_what_it_needs` | Capsicum rights and `ioctl` numbers; no descriptor keeps more than it needs |
@@ -1275,7 +1276,15 @@ Wizard hears after the fight.
 
 The Fortress of Ring Zero, domain V, has two screens. The **vestibule**
 has no enemies and no cauldrons; its door is open. There the Wizard
-learns two spells for the last fight. The **arena** is the fight with
+learns two spells for the last fight from **the visitor**: a gray
+traveler (10 × 20, tall and thin, a head above the Wizard) with large black eyes, a backpack and a torta de la
+barda, gray so he is never taken for a goblin or an orc. He blinks now
+and then, stands before the door (x 56) and turns to face the Wizard. Within 18 px the
+status line shows `Visitor: K wards, X dashes` instead of `Learned: K
+ward, X dash` *(tested)*. His saucer (20 × 8, with a rocket tail) flies
+across the sky, bobbing, and comes around every 130 ticks; it stays
+above y 16, behind the platforms *(tested)*. Both are scenery: nothing
+collides with them. The **arena** is the fight with
 The Proprietor, Lord of the Closed Source (the story is in `LORE.md`). It
 has no door: defeating him opens the epilogue.
 

@@ -55,6 +55,8 @@ A rope bridge spans the gap between two cliffs on the road north. The orphans ho
 
 Inside the machine. Embers float in the dark windows, and every star above the towers is frozen. The Proprietor waits in the Citadel of Obscurity, behind three golden locks.
 
+**The visitor.** In the hall before the citadel waits a traveler from far beyond the frozen stars: a gray tourist with large black eyes, a backpack and a torta de la barda in his hand, whose saucer circles the towers on its own. He came to see Tampico and stayed to help. He teaches the Wizard two spells for the fight ahead: *Open Ward* (K), a moment safe from every blow, and *Free Passage* (X), a quick dash.
+
 **Access Denied.** The sorcerer's shield cannot be broken by force alone. The Wizard must destroy its three locks before the Proprietor can be harmed.
 
 **Vendor Lock-In.** With his shield gone, the Proprietor calls his orcs and goblins and seals the paths beneath the Wizard's feet. The Wizard presses on, refusing to be confined.

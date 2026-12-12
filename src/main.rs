@@ -43,6 +43,9 @@ fn scene(w: &World) -> Frame {
     let t = w.t;
     let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
     backdrop(&mut f, w, dom.art, &w.sky);
+    if dom.screen == level::Screen::Vestibule {
+        saucer(&mut f, t);
+    }
     platforms(&mut f, dom, w.boss.as_ref());
     for (i, &(x, y)) in dom.cauldrons.iter().enumerate() {
         if !w.taken[i] {
@@ -60,6 +63,13 @@ fn scene(w: &World) -> Frame {
             game::Kind::Goblin => f.blit(&GOBLIN, e.x(), e.y, flip),
             game::Kind::Orc => f.blit(&ORC, e.x(), e.y, flip),
         }
+    }
+    if dom.screen == level::Screen::Vestibule {
+        // he blinks now and then
+        let sprite = if t % 60 < 4 { &VISITOR_1 } else { &VISITOR_0 };
+        // he turns to face the Wizard
+        let (x, y) = VISITOR;
+        f.blit(sprite, x, y, w.player.pos().0 > x);
     }
     for b in w.fireballs.iter().filter(|b| b.ttl > 0) {
         fireball(&mut f, b, t);
@@ -279,6 +289,30 @@ fn epilogue(w: &World) -> Frame {
     f
 }
 
+/// Where the visitor of Ring Zero stands: on the floor, before the door.
+const VISITOR: (i32, i32) = (56, 20);
+/// How close the Wizard must come for the visitor to speak.
+const VISITOR_REACH: i32 = 18;
+
+/// The visitor's saucer flies across the sky of the vestibule, left to
+/// right, bobbing, and comes around again.
+fn saucer(f: &mut Frame, t: u32) {
+    let x = (t % 130) as i32 - 22;
+    let y = 4 + wave(t, 5, 0, 3);
+    let sprite = if (t / 3).is_multiple_of(2) {
+        &SAUCER_0
+    } else {
+        &SAUCER_1
+    };
+    f.blit(sprite, x, y, false);
+}
+
+/// Is the Wizard close enough to the visitor to hear him?
+fn near_visitor(w: &World) -> bool {
+    w.domain().screen == level::Screen::Vestibule
+        && (w.player.pos().0 - VISITOR.0).abs() <= VISITOR_REACH
+}
+
 /// The title screen: the name on a band of night sky over the Laguna, the
 /// Wizard at his starting place, raccoons running along the boardwalk and
 /// one sitting on a platform.
@@ -462,6 +496,9 @@ fn hud(w: &World) -> String {
                 ready(w.ward_cd),
                 ready(w.player.dash_cd)
             )
+        }
+        (None, level::Screen::Vestibule) if near_visitor(w) => {
+            "Visitor: K wards, X dashes".to_owned()
         }
         (None, level::Screen::Vestibule) => "Learned: K ward, X dash".to_owned(),
         _ => format!(
@@ -772,8 +809,10 @@ mod tests {
     #[test]
     fn ring_zero_stars_are_frozen_until_victory() {
         let mut w = World::new(4);
+        // the sky alone: the visitor's saucer has white lights of its own
         let lit = |w: &World| {
-            let f = scene(w);
+            let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
+            backdrop(&mut f, w, w.domain().art, &w.sky);
             w.sky.iter().filter(|s| f.get(s.x, s.y) == Some(15)).count()
         };
         let mut seen = 0;
@@ -933,5 +972,56 @@ mod tests {
         // the raccoons run: two frames apart, the picture changes below the band
         let g = title(7);
         assert!((TITLE_BAND + 1..VIEW_H).any(|y| (0..VIEW_W).any(|x| f.get(x, y) != g.get(x, y))));
+    }
+
+    #[test]
+    fn the_visitor_waits_in_the_vestibule_and_speaks_up_close() {
+        let mut w = World::new(4);
+        w.t = 10; // eyes open
+        let (vx, vy) = VISITOR;
+        // gray head with a black eye, clear of the door
+        let f = scene(&w);
+        assert_eq!(
+            (f.get(vx + 2, vy + 3), f.get(vx + 4, vy + 3)),
+            (Some(0), Some(9))
+        );
+        assert!(vx + 10 <= DOOR.0, "the visitor does not hide the door");
+        assert!(hud(&w).contains("Learned"), "too far to hear him");
+        w.player = game::Player::new(vx - 10, 24);
+        let line = hud(&w);
+        assert!(line.contains("Visitor: K wards, X dashes"), "{line}");
+        assert!(line.trim_end_matches("\x1b[K").chars().count() <= 80);
+        // nowhere else
+        for d in [0, 5] {
+            let mut o = World::new(d);
+            o.player = game::Player::new(vx - 10, 24);
+            assert!(!hud(&o).contains("Visitor"));
+            let g = scene(&o);
+            assert_ne!(
+                (g.get(vx + 2, vy + 3), g.get(vx + 4, vy + 3)),
+                (Some(0), Some(9)),
+                "screen {d}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_saucer_flies_above_everything() {
+        for t in 0..400 {
+            let mut f = Frame::new(VIEW_W as usize, VIEW_H as usize, 0);
+            saucer(&mut f, t);
+            for y in 0..VIEW_H {
+                for x in 0..VIEW_W {
+                    if f.get(x, y) != Some(0) {
+                        assert!(y < 16, "t={t}: the saucer dips to y={y}");
+                    }
+                }
+            }
+        }
+        // it moves: two ticks apart the sky is not the same
+        let (mut a, mut b) = (Frame::new(80, 44, 0), Frame::new(80, 44, 0));
+        saucer(&mut a, 30);
+        saucer(&mut b, 32);
+        assert!((0..16).any(|y| (0..80).any(|x| a.get(x, y) != b.get(x, y))));
     }
 }

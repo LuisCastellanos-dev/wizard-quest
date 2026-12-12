@@ -424,6 +424,80 @@ pub static SHATTER: Sprite<7, 5> = decode([
     b"A.....A",
 ]);
 
+// The visitor of Ring Zero: a gray traveler with large black eyes, a
+// backpack and a torta de la barda, and his flying saucer with a rocket
+// tail. Original designs; gray, so he is never taken for a goblin or orc.
+
+pub static VISITOR_0: Sprite<10, 20> = decode([
+    b"..999999..",
+    b".99999999.",
+    b".99999999.",
+    b".90099009.",
+    b".99099099.",
+    b"..999999..",
+    b"...9999...",
+    b"....99....",
+    b"....99....",
+    b"...DDD6...",
+    b"77.DDD6...",
+    b"B999DD6...",
+    b"77.DDD6...",
+    b"...DDD....",
+    b"...DDD....",
+    b"...9.9....",
+    b"...9.9....",
+    b"...9.9....",
+    b"...9.9....",
+    b"..99.99...",
+]);
+
+/// He blinks.
+pub static VISITOR_1: Sprite<10, 20> = decode([
+    b"..999999..",
+    b".99999999.",
+    b".99999999.",
+    b".99999999.",
+    b".90099009.",
+    b"..999999..",
+    b"...9999...",
+    b"....99....",
+    b"....99....",
+    b"...DDD6...",
+    b"77.DDD6...",
+    b"B999DD6...",
+    b"77.DDD6...",
+    b"...DDD....",
+    b"...DDD....",
+    b"...9.9....",
+    b"...9.9....",
+    b"...9.9....",
+    b"...9.9....",
+    b"..99.99...",
+]);
+
+pub static SAUCER_0: Sprite<20, 8> = decode([
+    b"........9999........",
+    b".......933339.......",
+    b".......933339.......",
+    b"....EEEEEEEEEEEE....",
+    b"CA.E999999999999E...",
+    b"AC.EF9C9F9C9F9C9E...",
+    b"....EEEEEEEEEEEE....",
+    b"......E......E......",
+]);
+
+/// The flame flickers and the lights take turns.
+pub static SAUCER_1: Sprite<20, 8> = decode([
+    b"........9999........",
+    b".......933339.......",
+    b".......933339.......",
+    b"....EEEEEEEEEEEE....",
+    b".C.E999999999999E...",
+    b"CA.EC9F9C9F9C9F9E...",
+    b"....EEEEEEEEEEEE....",
+    b"......E......E......",
+]);
+
 /// One 80×44 background per domain, every pixel opaque.
 pub static BACKGROUNDS: [Sprite<80, 44>; 5] = [
     decode([
