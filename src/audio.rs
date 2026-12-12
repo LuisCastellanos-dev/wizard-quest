@@ -82,11 +82,20 @@ const O_NONBLOCK: i32 = 4; // FreeBSD and the other BSDs
 #[cfg(target_os = "linux")]
 const F_SETPIPE_SZ: i32 = 1031;
 
+/// How long `start_raw` waits for a player: 20 tries, 50 ms apart (1 s).
+const FIFO_TRIES: u32 = 20;
+const FIFO_WAIT_MS: u64 = 50;
+
+fn is_fifo(path: &str) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::metadata(path).is_ok_and(|m| m.file_type().is_fifo())
+}
+
 /// Open the named pipe `path` for writing, if it is one and a player
-/// already reads it. Never waits: with no reader there is no sound.
+/// already reads it. Never waits: with no reader it gives up at once.
 fn open_fifo(path: &str) -> Option<std::fs::File> {
-    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-    if !std::fs::metadata(path).ok()?.file_type().is_fifo() {
+    use std::os::unix::fs::OpenOptionsExt;
+    if !is_fifo(path) {
         return None; // never fill a regular file with endless sound
     }
     let f = std::fs::OpenOptions::new()
@@ -131,7 +140,17 @@ impl Audio {
     /// `path`, for a player that reads it, such as
     /// `aplay -t raw -f U8 -r 22050 -c 1 PATH`.
     pub fn start_raw(path: &str) -> Audio {
-        let pipe = open_fifo(path);
+        // The player is often started just before the game, in the same
+        // command line, and may not be reading yet: wait for it a little.
+        // This happens before the sandbox, which forbids opening anything.
+        let mut pipe = open_fifo(path);
+        for _ in 0..FIFO_TRIES {
+            if pipe.is_some() || !is_fifo(path) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(FIFO_WAIT_MS));
+            pipe = open_fifo(path);
+        }
         if let Some(p) = &pipe {
             crate::sandbox::limit(&crate::sandbox::Limit {
                 fd: p.as_raw_fd(),
@@ -313,6 +332,40 @@ mod tests {
         a.play(0);
         a.thread.join().unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_player_that_starts_late_is_waited_for() {
+        use std::io::Read;
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = mkfifo("late");
+        let p = path.clone();
+        // the player opens the pipe 300 ms after the game asks for it
+        let reader = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let mut r = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(O_NONBLOCK)
+                .open(&p)
+                .unwrap();
+            let (mut got, mut buf) = (0, [0u8; 4096]);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while got < 4000 && std::time::Instant::now() < until {
+                match r.read(&mut buf) {
+                    Ok(n) => got += n,
+                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+                }
+            }
+            got
+        });
+        let a = Audio::start_raw(&path);
+        a.play(0);
+        assert!(
+            reader.join().unwrap() >= 4000,
+            "the late player hears the theme"
+        );
+        a.thread.join().unwrap(); // the reader is gone: the thread ends
         std::fs::remove_file(&path).unwrap();
     }
 

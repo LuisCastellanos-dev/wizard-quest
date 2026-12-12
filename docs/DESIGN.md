@@ -956,7 +956,7 @@ Run with `cargo test`; CI runs them on Linux and FreeBSD.
 | `wav_header_is_valid` | `--render-music` writes a valid WAV file |
 | `every_domain_has_a_song` | Each domain's song id exists |
 | `ioctl_numbers_match_soundcard_h` | The OSS requests are the ones in `<sys/soundcard.h>` |
-| `a_pipe_without_a_reader_means_silence_not_a_hang`, `never_streams_into_a_regular_file`, `the_song_flows_into_a_pipe` | `--sound-to`: no reader, a regular file, and a real pipe with a reader |
+| `a_pipe_without_a_reader_means_silence_not_a_hang`, `never_streams_into_a_regular_file`, `the_song_flows_into_a_pipe`, `a_player_that_starts_late_is_waited_for` | `--sound-to`: no reader, a regular file, and a real pipe with a reader |
 | `muted_over_ssh_unless_asked` | Off over SSH; `--sound` and `--mute` win |
 | `no_device_means_silence_not_a_hang`, `never_writes_to_something_that_is_not_a_sound_device` | Without a usable device the sound thread ends and writes nothing |
 | `jump_keeps_momentum_until_landing` | The arc, and no sliding after landing |
@@ -1197,9 +1197,13 @@ added to the game, and the player is optional. The rules:
 
 - Only a named pipe is accepted, never a regular file, which would fill
   with endless sound *(tested)*.
-- The pipe is opened without waiting: if no player reads it yet, there is
-  no sound and the game does not hang *(tested)*. Then writes block, and
-  the player's pace drives the sound thread as the device does with OSS.
+- The player is usually started in the same command line, just before
+  the game, and may not be reading yet; so the game tries to open the pipe
+  for up to one second, every 50 ms *(tested)*. Each try returns at once:
+  if no player comes, there is no sound and the game starts one second
+  later, but never hangs *(tested)*. The tries happen before the sandbox,
+  which forbids opening anything. Then writes block, and the player's
+  pace drives the sound thread as the device does with OSS.
 - On Linux the pipe is shrunk to one page (4096 samples, 186 ms), so a
   new song or an effect is heard quickly; the default 64 KiB would be
   three seconds late.
