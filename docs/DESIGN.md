@@ -1211,6 +1211,9 @@ added to the game, and the player is optional. The rules:
   the game plays on *(tested)*.
 - `--sound-to` asks for sound by itself, even over SSH; `--mute` still
   wins. On FreeBSD the pipe keeps only the right to write.
+- `tools/wizard game` does all of it: it makes the pipe, starts `aplay`,
+  runs the game with `--sound-to` and cleans up; on FreeBSD it simply
+  runs the game.
 
 **Over SSH the sound is off** (`SSH_CONNECTION` or `SSH_TTY` set): it
 would come out of the server, not out of the player's computer.

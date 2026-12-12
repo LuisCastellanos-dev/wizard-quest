@@ -1,0 +1,38 @@
+#!/bin/sh
+# wizard game [options]: The Wizard of Tampico, with sound where there is a way.
+#
+# FreeBSD: the game plays through /dev/dsp by itself.
+# Linux:   the sound goes through a named pipe to aplay (--sound-to).
+# Any option is passed on to the game, e.g. wizard game --domain=5.
+# Install: copy this file to ~/.local/bin (Linux) or ~/bin (FreeBSD).
+# The game is looked for in WIZARD_QUEST_BIN, next to this script in the
+# repository, or in ~/wizard-quest.
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+if [ -n "$WIZARD_QUEST_BIN" ]; then
+  BIN=$WIZARD_QUEST_BIN
+elif [ -x "$HERE/../target/release/wizard-quest" ]; then
+  BIN="$HERE/../target/release/wizard-quest"
+else
+  BIN="$HOME/wizard-quest/target/release/wizard-quest"
+fi
+
+case "$1" in
+  game) shift ;;
+  *) echo "usage: wizard game [options]   (e.g. wizard game --domain=5)"; exit 2 ;;
+esac
+[ -x "$BIN" ] || { echo "wizard: $BIN not found; run cargo build --release"; exit 1; }
+
+# Linux has no /dev/dsp: hand the sound to aplay through a named pipe.
+if [ "$(uname)" = Linux ] && command -v aplay >/dev/null 2>&1; then
+  FIFO="${XDG_RUNTIME_DIR:-/tmp}/wizard-quest.pcm"
+  rm -f "$FIFO"
+  if mkfifo "$FIFO"; then
+    aplay -q -t raw -f U8 -r 22050 -c 1 --buffer-time=100000 "$FIFO" 2>/dev/null &
+    PLAYER=$!
+    "$BIN" --sound-to="$FIFO" "$@"; STATUS=$?
+    kill "$PLAYER" 2>/dev/null; rm -f "$FIFO"
+    exit "$STATUS"
+  fi
+fi
+exec "$BIN" "$@"

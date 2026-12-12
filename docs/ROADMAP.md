@@ -74,6 +74,12 @@ One commit per step, each with its own gate.
 | H3 | The other themes and a noise voice for drums, within the 16 KiB budget | Budget enforced at compile time | Done |
 | H3b | Sound effects (fireball, hit, lock, cauldron cue) | Within the same budget | Done |
 | H4 | Capsicum on FreeBSD: open the terminal and `/dev/dsp`, limit their `ioctl`s, then `cap_enter` | The game runs in capability mode | Done (`--sandbox-check`) |
+| M | Live music at half volume under the effects (`MUSIC_LEVEL`) | Played on FreeBSD | Done |
+| V1 | The visitor of the vestibule: a gray traveler who teaches K and X, and his flying saucer | Speaks only up close; the saucer stays high | Done |
+| V2 | The vestibule becomes the Puente Tampico at night, with its song *Lights over the Panuco* | Original background; budget 2 694 of 16 384 bytes | Done |
+| L1 | Sound on Linux through a named pipe (`--sound-to`), since Ubuntu 24.04 dropped `padsp` | Only FIFOs; no reader means silence, never a hang | Done |
+| L2 | Wait up to a second for the player of the pipe | A player 300 ms late hears the theme | Done |
+| L3 | `tools/wizard`: the `wizard game` launcher for Linux and FreeBSD | Played on Mint and on the Dell | Done |
 
 Then: a full run I–V entering the arena with 1, 2 and 3 lives, on Linux,
 FreeBSD and over SSH, in 16, 256 and 24-bit color and ASCII.
