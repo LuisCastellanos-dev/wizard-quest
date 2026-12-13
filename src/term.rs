@@ -30,7 +30,7 @@ extern "C" {
     fn cfmakeraw(t: *mut Termios);
     fn isatty(fd: i32) -> i32;
     fn poll(fds: *mut PollFd, n: Nfds, timeout_ms: i32) -> i32;
-    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
+    fn read(fd: i32, buf: *mut std::ffi::c_void, n: usize) -> isize;
     pub(crate) fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
 }
 
@@ -126,7 +126,7 @@ pub fn keys(timeout: Duration) -> io::Result<Vec<Input>> {
         _ => {}
     }
     let mut buf = [0u8; 64];
-    let n = unsafe { read(0, buf.as_mut_ptr(), buf.len()) };
+    let n = unsafe { read(0, buf.as_mut_ptr().cast(), buf.len()) };
     if n <= 0 {
         return Ok(vec![Input::Quit]); // EOF: the terminal went away
     }
