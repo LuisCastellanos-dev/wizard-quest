@@ -1,9 +1,9 @@
 [package]
 name = "wizard-quest"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 license = "BSD-2-Clause"
-description = "The Wizard of Tampico: a small terminal platformer (five playable domains)"
+description = "The Wizard of Tampico: a small 8-bit style platformer for the terminal"
 
 [dependencies]
 

@@ -172,6 +172,7 @@ integration test runs it on the real binary in the FreeBSD CI.
 | `docs/ROADMAP.md` | How the final boss and the soundtrack came in: decisions and steps |
 | `tools/wizard` | The `wizard game` launcher |
 | `tools/png2sprite.py`, palettes | Sprite conversion and palette files for pixel editors |
+| `LICENSE` | BSD 2-Clause |
 | `assets/beastie/` | Beastie sprites, built only with `--features beastie` |
 
 ## Drawing sprites
@@ -187,7 +188,7 @@ Off-palette pixels are reported as errors instead of being approximated.
 
 ## Art and licensing
 
-Code and original art: BSD-2-Clause.
+Code and original art: BSD-2-Clause (see [LICENSE](LICENSE)).
 
 BSD Daemon Copyright 1988 by Marshall Kirk McKusick. All Rights Reserved.
 Beastie art is not part of this repository: `assets/beastie/*.rs` is
